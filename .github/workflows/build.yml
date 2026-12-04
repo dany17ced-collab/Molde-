@@ -1,0 +1,26 @@
+name: Compilar y empaquetar aplicación
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch: # Esto te permite ejecutarlo manualmente desde la pestaña Actions
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: 1. Descargar el código del repositorio
+      uses: actions/checkout@v4
+
+    - name: 2. Crear el archivo ZIP de la aplicación
+      run: |
+        # Empaqueta todo el contenido en un archivo .zip, excluyendo las carpetas de Git y GitHub
+        zip -r app-compilada.zip . -x "*.git*" -x "*.github*"
+
+    - name: 3. Subir el ZIP como artefacto descargable
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-compilada
+        path: app-compilada.zip
+        retention-days: 5 # El archivo estará disponible para descargar durante 5 días
