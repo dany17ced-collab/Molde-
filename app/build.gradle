@@ -11,8 +11,11 @@ android {
         applicationId "com.ejemplo.moldes"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        
+        // ESTO HACE QUE LA VERSIÓN SUBA AUTOMÁTICAMENTE CON CADA COMPILACIÓN
+        def runNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
+        versionCode runNumber.toInteger()
+        versionName "1.0." + runNumber
     }
 
     buildTypes {
@@ -34,6 +37,5 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.android.material:material:1.11.0'
     implementation 'androidx.print:print:1.0.0'
-    // ¡Esta es la línea nueva que soluciona el error!
     implementation 'androidx.activity:activity-ktx:1.8.2'
 }
