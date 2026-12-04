@@ -17,26 +17,21 @@ class MoldView(context: Context) : View(context) {
     private val colores = intArrayOf(Color.parseColor("#80FF0000"), Color.parseColor("#8000FF00"), Color.parseColor("#800000FF"))
     private val escalaBase = 3.0f 
 
-    // Estados del lienzo
-    private var modoActual = "MATEMATICO" // MATEMATICO, ESCANER, NESTING
-    
-    // Lista de piezas para Nesting
+    private var modoActual = "MATEMATICO"
     private var piezas = mutableListOf<Pieza>()
+    private var anchoTelaGlobal = 150f // Variable global para no perder el valor
+    
     data class Pieza(val nombre: String, var path: Path, var ancho: Float, var alto: Float, val color: Int)
 
-    // Variables para el Escáner
+    // Variables Escáner
     private var fotoFondo: Bitmap? = null
     private var pathTrazoCrudo = Path()
     private var puntosCrudos = mutableListOf<PointF>()
-    private var pathTrazoCalibrado: Path? = null
     
-    // --- INICIALIZADORES DE MODO ---
-
     fun cargarImagenParaTrazar(bitmap: Bitmap) {
         fotoFondo = bitmap
         pathTrazoCrudo.reset()
         puntosCrudos.clear()
-        pathTrazoCalibrado = null
         modoActual = "ESCANER"
         invalidate()
     }
@@ -59,11 +54,9 @@ class MoldView(context: Context) : View(context) {
         invalidate()
     }
 
-    // --- LÓGICA DE CALIBRACIÓN 2D (ANCHO Y LARGO) ---
     fun calibrarEscala2D(anchoRealCm: Float, largoRealCm: Float) {
         if (puntosCrudos.size < 5) return
         
-        // 1. Calcular el Bounding Box de los puntos que dibujaste
         var minX = Float.MAX_VALUE; var maxX = Float.MIN_VALUE
         var minY = Float.MAX_VALUE; var maxY = Float.MIN_VALUE
         for (p in puntosCrudos) {
@@ -76,36 +69,31 @@ class MoldView(context: Context) : View(context) {
         
         if (anchoPx <= 0 || altoPx <= 0) return
 
-        // 2. Calcular factores de escala
         val scaleX = (anchoRealCm * escalaBase) / anchoPx
         val scaleY = (largoRealCm * escalaBase) / altoPx
 
-        // 3. Aplicar matriz de transformación al path original
         val matrix = Matrix()
-        matrix.postTranslate(-minX, -minY) // Mover al origen
-        matrix.postScale(scaleX, scaleY)   // Escalar a las medidas reales
+        matrix.postTranslate(-minX, -minY)
+        matrix.postScale(scaleX, scaleY)
         
         val nuevoPath = Path()
         nuevoPath.set(pathTrazoCrudo)
         nuevoPath.transform(matrix)
         
-        // 4. Suavizar el trazo (Bezier Quadrática)
-        pathTrazoCalibrado = suavizarPath(nuevoPath)
+        val pathSuave = suavizarPath(nuevoPath)
         
-        // 5. Empaquetar como una pieza válida para el Nesting
         piezas.clear()
-        piezas.add(Pieza("Molde Escaneado", pathTrazoCalibrado!!, anchoRealCm * escalaBase, largoRealCm * escalaBase, colores[2]))
+        piezas.add(Pieza("Molde Escaneado", pathSuave, anchoRealCm * escalaBase, largoRealCm * escalaBase, colores[2]))
         
-        modoActual = "MATEMATICO" // Salir del modo escáner para ver el resultado limpio
+        modoActual = "MATEMATICO"
         invalidate()
     }
 
-    // Algoritmo matemático para suavizar líneas
     private fun suavizarPath(pathOriginal: Path): Path {
         val pathSuave = Path()
         val pm = PathMeasure(pathOriginal, false)
         val length = pm.length
-        val numPuntos = (length / 20).toInt().coerceAtLeast(10)
+        val numPuntos = (length / 20f).toInt().coerceAtLeast(10) // Corrección: 20f en lugar de 20
         val pos = FloatArray(2)
         val tan = FloatArray(2)
         
@@ -116,8 +104,8 @@ class MoldView(context: Context) : View(context) {
                 pathSuave.moveTo(pos[0], pos[1])
                 prevX = pos[0]; prevY = pos[1]
             } else {
-                val midX = (prevX + pos[0]) / 2
-                val midY = (prevY + pos[1]) / 2
+                val midX = (prevX + pos[0]) / 2f
+                val midY = (prevY + pos[1]) / 2f
                 pathSuave.quadTo(prevX, prevY, midX, midY)
                 prevX = pos[0]; prevY = pos[1]
             }
@@ -126,27 +114,23 @@ class MoldView(context: Context) : View(context) {
         return pathSuave
     }
 
-    // --- LÓGICA DE ACOMODO EN TELA (NESTING) ---
     fun acomodarEnTela(anchoTelaCm: Float) {
         if (piezas.isEmpty()) return
         modoActual = "NESTING"
+        anchoTelaGlobal = anchoTelaCm // Guardamos el valor
         val anchoTelaPx = anchoTelaCm * escalaBase
         
-        // Algoritmo de empaquetado simple (Bottom-Left + Rotación 90)
         var currX = 10f
         var currY = 100f
         var maxRowHeight = 0f
 
         for (p in piezas) {
-            // Recalcular Bounding Box de la pieza real
             val bounds = RectF()
             p.path.computeBounds(bounds, true)
             p.ancho = bounds.width()
             p.alto = bounds.height()
 
-            // ¿Cabe a lo ancho?
             if (currX + p.ancho > anchoTelaPx) {
-                // Intentar rotarla
                 val matrix = Matrix()
                 matrix.postRotate(90f)
                 val pathRotado = Path()
@@ -157,21 +141,21 @@ class MoldView(context: Context) : View(context) {
                 pathRotado.computeBounds(boundsRot, true)
                 
                 if (currX + boundsRot.width() <= anchoTelaPx) {
-                    // Sí cabe rotada, aplicar cambios
                     p.path = pathRotado
                     p.ancho = boundsRot.width()
                     p.alto = boundsRot.height()
                 } else {
-                    // No cabe, saltar de fila
                     currX = 10f
                     currY += maxRowHeight + 20f
                     maxRowHeight = 0f
                 }
             }
             
-            // Guardar la posición de dibujo en un tag (usando Matrix local)
+            val finalBounds = RectF()
+            p.path.computeBounds(finalBounds, true)
+            
             val mat = Matrix()
-            mat.postTranslate(currX - bounds.left, currY - bounds.top)
+            mat.postTranslate(currX - finalBounds.left, currY - finalBounds.top)
             p.path.transform(mat)
 
             currX += p.ancho + 15f
@@ -180,7 +164,6 @@ class MoldView(context: Context) : View(context) {
         invalidate()
     }
 
-    // --- DIBUJADO EN PANTALLA ---
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (modoActual != "ESCANER") return false
 
@@ -217,7 +200,6 @@ class MoldView(context: Context) : View(context) {
             }
             "MATEMATICO" -> {
                 if (piezas.isEmpty()) return
-                // Dibuja todas las piezas lado a lado
                 var offsetX = 50f
                 var offsetY = 100f
                 for (p in piezas) {
@@ -236,21 +218,20 @@ class MoldView(context: Context) : View(context) {
                 }
             }
             "NESTING" -> {
-                val anchoTelaPx = anchoTelaCm * escalaBase
+                val anchoTelaPx = anchoTelaGlobal * escalaBase
                 canvas.drawRect(0f, 0f, anchoTelaPx, height.toFloat(), paintTela)
-                canvas.drawText("Tela: ${anchoTelaCm.toInt()} cm", 20f, 50f, paintTexto)
+                canvas.drawText("Tela: ${anchoTelaGlobal.toInt()} cm", 20f, 50f, paintTexto)
 
                 for (p in piezas) {
                     val fillPaint = Paint(paintRelleno).apply { color = p.color }
                     canvas.drawPath(p.path, fillPaint)
                     canvas.drawPath(p.path, paintBorde)
-                    canvas.drawText(p.nombre, 20f, 40f, paintTexto) // Nota: ajustar posición de texto si se mueve
+                    canvas.drawText(p.nombre, 20f, 40f, paintTexto)
                 }
             }
         }
     }
 
-    // --- MATEMÁTICAS DE MOLDES (FÓRMULAS CAD) ---
     private fun crearTorso(pecho: Float, largo: Float, m: Float, esDelantero: Boolean, color: Int): Pieza {
         val bw = ((pecho / 4f) * escalaBase) + m; val L = (largo * escalaBase) + m
         val nw = ((pecho / 12f) * escalaBase); val sl = ((pecho / 18f) * escalaBase); val ad = ((pecho / 4.5f) * escalaBase) + m
