@@ -39,10 +39,11 @@ class MainActivity : AppCompatActivity() {
             textSize = 26f
             setPadding(0, 0, 0, 30)
             setTextColor(android.graphics.Color.parseColor("#0f766e"))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
 
         // --- SECCIÓN 1: MOLDES MATEMÁTICOS ---
-        val tituloMath = TextView(this).apply { text = "1. Generador de Moldes por Medidas"; textSize = 18f; setPadding(0,0,0,10) }
+        val tituloMath = TextView(this).apply { text = "1. Generador de Moldes por Medidas"; textSize = 18f; setPadding(0,0,0,10); setTypeface(typeface, android.graphics.Typeface.BOLD) }
         
         val spinPrenda = Spinner(this)
         spinPrenda.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("Polo / Camiseta", "Pantalón", "Short"))
@@ -51,10 +52,17 @@ class MainActivity : AppCompatActivity() {
         val tallasDisponibles = arrayOf("2 (Niño)", "4 (Niño)", "6 (Niño)", "8 (Niño)", "10 (Niño)", "12 (Niño)", "S (Adulto)", "M (Adulto)", "L (Adulto)", "XL (Adulto)")
         spinTalla.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, tallasDisponibles)
 
-        val inputPecho = EditText(this).apply { hint = "Contorno Pecho (cm)"; setText("54") }
-        val inputLargo = EditText(this).apply { hint = "Largo Total (cm)"; setText("38") }
-        val inputManga = EditText(this).apply { hint = "Largo Manga (cm)"; setText("11") }
-        val inputMargen = EditText(this).apply { hint = "Margen de costura (cm)"; setText("1.0") }
+        val lblPecho = TextView(this).apply { text = "Contorno Pecho (cm):" }
+        val inputPecho = EditText(this).apply { setText("54") }
+        
+        val lblLargo = TextView(this).apply { text = "Largo Total (cm):" }
+        val inputLargo = EditText(this).apply { setText("38") }
+        
+        val lblManga = TextView(this).apply { text = "Largo Manga (cm):" }
+        val inputManga = EditText(this).apply { setText("11") }
+        
+        val lblMargen = TextView(this).apply { text = "Margen de costura (cm):" }
+        val inputMargen = EditText(this).apply { setText("1.0") }
 
         spinTalla.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
@@ -90,15 +98,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         // --- SECCIÓN 2: ESCÁNER DE MOLDES ---
-        val tituloEscaner = TextView(this).apply { text = "\n2. Escáner de Moldes (Foto + Trazo)"; textSize = 18f; setPadding(0,30,0,10) }
+        val tituloEscaner = TextView(this).apply { text = "\n2. Escáner de Moldes (Foto + Trazo)"; textSize = 18f; setPadding(0,30,0,10); setTypeface(typeface, android.graphics.Typeface.BOLD) }
         
         val btnCargarFoto = Button(this).apply {
             text = "📷 Cargar Foto de Molde"
             setOnClickListener { getContent.launch("image/*") }
         }
 
-        val inputAnchoReal = EditText(this).apply { hint = "Ancho del molde real (cm)"; setText("50") }
-        val inputLargoReal = EditText(this).apply { hint = "Largo del molde real (cm)"; setText("70") }
+        val lblAnchoReal = TextView(this).apply { text = "Ancho del molde real (cm):" }
+        val inputAnchoReal = EditText(this).apply { setText("50") }
+        
+        val lblLargoReal = TextView(this).apply { text = "Largo del molde real (cm):" }
+        val inputLargoReal = EditText(this).apply { setText("70") }
         
         val btnCalibrar = Button(this).apply {
             text = "📏 Calibrar y Suavizar Trazo"
@@ -112,8 +123,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         // --- SECCIÓN 3: TELA Y EXPORTACIÓN ---
-        val tituloTela = TextView(this).apply { text = "\n3. Trazo y Exportación"; textSize = 18f; setPadding(0,30,0,10) }
-        val inputAnchoTela = EditText(this).apply { hint = "Ancho de tela (cm)"; setText("150") }
+        val tituloTela = TextView(this).apply { text = "\n3. Trazo y Exportación"; textSize = 18f; setPadding(0,30,0,10); setTypeface(typeface, android.graphics.Typeface.BOLD) }
+        
+        val lblAnchoTela = TextView(this).apply { text = "Ancho de tela (cm):" }
+        val inputAnchoTela = EditText(this).apply { setText("150") }
 
         val btnTrazo = Button(this).apply {
             text = "🧩 Acomodar Piezas en Tela (Nesting)"
@@ -141,22 +154,30 @@ class MainActivity : AppCompatActivity() {
         moldView = MoldView(this)
         
         layout.addView(titulo)
+        
         layout.addView(tituloMath)
         layout.addView(spinPrenda)
         layout.addView(spinTalla)
+        layout.addView(lblPecho)
         layout.addView(inputPecho)
+        layout.addView(lblLargo)
         layout.addView(inputLargo)
+        layout.addView(lblManga)
         layout.addView(inputManga)
+        layout.addView(lblMargen)
         layout.addView(inputMargen)
         layout.addView(btnGenerarMath)
         
         layout.addView(tituloEscaner)
         layout.addView(btnCargarFoto)
+        layout.addView(lblAnchoReal)
         layout.addView(inputAnchoReal)
+        layout.addView(lblLargoReal)
         layout.addView(inputLargoReal)
         layout.addView(btnCalibrar)
         
         layout.addView(tituloTela)
+        layout.addView(lblAnchoTela)
         layout.addView(inputAnchoTela)
         layout.addView(btnTrazo)
         layout.addView(btnPdf)
