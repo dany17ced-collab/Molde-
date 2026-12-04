@@ -27,7 +27,7 @@ jobs:
           gradle-version: '8.2'
 
       - name: 4. Compilar con Gradle
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
 
       - name: 5. Renombrar APK
         run: |
