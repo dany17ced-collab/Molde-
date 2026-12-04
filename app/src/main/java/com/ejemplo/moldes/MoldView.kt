@@ -10,15 +10,12 @@ class MoldView(context: Context) : View(context) {
     private val paintTexto = Paint().apply { color = Color.BLACK; textSize = 35f; isAntiAlias = true }
     private val paintTela = Paint().apply { color = Color.parseColor("#888888"); style = Paint.Style.STROKE; strokeWidth = 6f }
     
-    // Colores para las piezas en modo Tela
     private val colores = intArrayOf(
-        Color.parseColor("#80FF0000"), // Rojo
-        Color.parseColor("#8000FF00"), // Verde
-        Color.parseColor("#800000FF"), // Azul
-        Color.parseColor("#80FFFF00")  // Amarillo
+        Color.parseColor("#80FF0000"), Color.parseColor("#8000FF00"),
+        Color.parseColor("#800000FF"), Color.parseColor("#80FFFF00")
     )
 
-    private val escala = 3.0f // 1 cm = 3 pixeles
+    private val escala = 3.0f
     private var piezas = mutableListOf<Pieza>()
     private var mostrarTela = false
     private var anchoTelaCm = 150f
@@ -48,7 +45,6 @@ class MoldView(context: Context) : View(context) {
         canvas.drawColor(Color.WHITE)
 
         if (!mostrarTela) {
-            // MODO 1: Piezas sueltas
             var offsetX = 50f
             var offsetY = 50f
             var maxRowHeight = 0f
@@ -71,7 +67,6 @@ class MoldView(context: Context) : View(context) {
                 maxRowHeight = maxOf(maxRowHeight, p.alto)
             }
         } else {
-            // MODO 2: Trazo en tela (Nesting)
             val telaAnchoPx = anchoTelaCm * escala
             canvas.drawRect(0f, 0f, telaAnchoPx, height.toFloat(), paintTela)
             canvas.drawText("Tela: ${anchoTelaCm.toInt()} cm", 20f, 40f, paintTexto)
@@ -100,8 +95,6 @@ class MoldView(context: Context) : View(context) {
             }
         }
     }
-
-    // --- MATEMÁTICAS DE LOS MOLDES ---
 
     private fun crearTorso(pecho: Float, largo: Float, esDelantero: Boolean, color: Int): Pieza {
         val bw = (pecho / 4f) * escala
