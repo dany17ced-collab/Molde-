@@ -1,18 +1,18 @@
-name: Compilar HTML a APK y Publicar en Releases
+name: Compilar App Kotlin a APK
 
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch: 
+  workflow_dispatch:
 
 permissions:
-  contents: write # Permiso necesario para crear el Release
+  contents: write
 
 jobs:
-  build_apk:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - name: 1. Descargar el repositorio
+      - name: 1. Clonar repositorio
         uses: actions/checkout@v4
 
       - name: 2. Configurar Java 17
@@ -21,98 +21,24 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: 3. Configurar Android SDK (Corregido)
-        uses: android-actions/setup-android@v4
+      - name: 3. Dar permisos al gradlew (si existe)
+        run: chmod +x gradlew || true
+
+      - name: 4. Compilar con Gradle
+        uses: gradle/gradle-build-action@v3
         with:
-          packages: '' 
+          arguments: assembleDebug
 
-      - name: 4. Crear el proyecto Android y meter tu HTML
+      - name: 5. Renombrar APK
         run: |
-          # Crear carpetas del proyecto
-          mkdir -p android_app/app/src/main/java/com/example/app
-          mkdir -p android_app/app/src/main/assets
-          
-          # Copiar TODOS tus archivos (html, css, js, imagenes) a la app
-          cp -r * android_app/app/src/main/assets/ || true
-          rm -rf android_app/app/src/main/assets/.git*
-          
-          # Crear el archivo de configuración de Android
-          cat << 'EOF' > android_app/app/src/main/AndroidManifest.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.app">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <application android:label="Mi App" android:theme="@android:style/Theme.NoTitleBar">
-                  <activity android:name=".MainActivity" android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-
-          # Crear el código Java que abre tu HTML
-          cat << 'EOF' > android_app/app/src/main/java/com/example/app/MainActivity.java
-          package com.example.app;
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.webkit.WebView;
-          import android.webkit.WebSettings;
-          public class MainActivity extends Activity {
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  WebView webView = new WebView(this);
-                  WebSettings webSettings = webView.getSettings();
-                  webSettings.setJavaScriptEnabled(true);
-                  webView.loadUrl("file:///android_asset/index.html");
-                  setContentView(webView);
-              }
-          }
-          EOF
-
-          # Configuraciones de compilación
-          cat << 'EOF' > android_app/app/build.gradle
-          plugins { id 'com.android.application' }
-          android {
-              namespace 'com.example.app'
-              compileSdk 34
-              defaultConfig {
-                  applicationId "com.example.app"
-                  minSdk 24
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
-              }
-          }
-          EOF
-
-          cat << 'EOF' > android_app/build.gradle
-          plugins { id 'com.android.application' version '8.2.0' apply false }
-          EOF
-
-          cat << 'EOF' > android_app/settings.gradle
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-          rootProject.name = "MiApp"
-          include ':app'
-          EOF
-
-      - name: 5. Compilar la App
-        run: |
-          cd android_app
-          gradle wrapper --gradle-version 8.2
-          ./gradlew assembleDebug
-          # Renombrar el APK para que sea fácil de identificar
-          mv app/build/outputs/apk/debug/app-debug.apk ../mi-app.apk
+          mv app/build/outputs/apk/debug/app-debug.apk moldes-kotlin.apk
 
       - name: 6. Subir a Releases
         uses: softprops/action-gh-release@v1
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: Versión 1.0.${{ github.run_number }}
-          files: mi-app.apk
+          name: Versión Kotlin 1.0.${{ github.run_number }}
+          files: moldes-kotlin.apk
           draft: false
           prerelease: false
         env:
