@@ -5,90 +5,194 @@ import android.graphics.*
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.max
-import kotlin.math.hypot
+import kotlin.math.min
 
 class MoldView(context: Context) : View(context) {
     private val paintBorde = Paint().apply { color = Color.parseColor("#0f766e"); style = Paint.Style.STROKE; strokeWidth = 4f; isAntiAlias = true }
     private val paintRelleno = Paint().apply { color = Color.parseColor("#2dd4bf"); style = Paint.Style.FILL; alpha = 80; isAntiAlias = true }
-    private val paintTexto = Paint().apply { color = Color.BLACK; textSize = 40f; isAntiAlias = true }
-    private val paintTela = Paint().apply { color = Color.parseColor("#888888"); style = Paint.Style.STROKE; strokeWidth = 6f }
+    private val paintTexto = Paint().apply { color = Color.BLACK; textSize = 35f; isAntiAlias = true; typeface = Typeface.DEFAULT_BOLD }
+    private val paintTela = Paint().apply { color = Color.parseColor("#888888"); style = Paint.Style.STROKE; strokeWidth = 4f; pathEffect = DashPathEffect(floatArrayOf(15f, 15f), 0f) }
     private val paintTrazo = Paint().apply { color = Color.RED; style = Paint.Style.STROKE; strokeWidth = 6f; isAntiAlias = true }
     
+    private val colores = intArrayOf(Color.parseColor("#80FF0000"), Color.parseColor("#8000FF00"), Color.parseColor("#800000FF"))
     private val escalaBase = 3.0f 
+
+    // Estados del lienzo
+    private var modoActual = "MATEMATICO" // MATEMATICO, ESCANER, NESTING
+    
+    // Lista de piezas para Nesting
     private var piezas = mutableListOf<Pieza>()
-    private var mostrarTela = false
-    private var anchoTelaCm = 80f
+    data class Pieza(val nombre: String, var path: Path, var ancho: Float, var alto: Float, val color: Int)
 
-    // Variables para el modo Escáner
+    // Variables para el Escáner
     private var fotoFondo: Bitmap? = null
-    private var puntosTrazo = mutableListOf<PointF>()
-    private var pathTrazo = Path()
-    private var esModoTrazado = false
-    private var escalaRealCalculada = 1f // Pixeles por cada cm real
-
-    data class Pieza(val nombre: String, val path: Path, var ancho: Float, var alto: Float, val color: Int, var rotada: Boolean = false)
+    private var pathTrazoCrudo = Path()
+    private var puntosCrudos = mutableListOf<PointF>()
+    private var pathTrazoCalibrado: Path? = null
+    
+    // --- INICIALIZADORES DE MODO ---
 
     fun cargarImagenParaTrazar(bitmap: Bitmap) {
         fotoFondo = bitmap
-        puntosTrazo.clear()
-        pathTrazo.reset()
-        esModoTrazado = true
-        piezas.clear()
+        pathTrazoCrudo.reset()
+        puntosCrudos.clear()
+        pathTrazoCalibrado = null
+        modoActual = "ESCANER"
         invalidate()
     }
 
-    fun calibrarEscala(anchoRealCm: Float) {
-        if (puntosTrazo.size < 2) {
-            return
-        }
-        // Calculamos el ancho en pixeles de lo que trazamos
-        var minX = Float.MAX_VALUE
-        var maxX = Float.MIN_VALUE
-        for (p in puntosTrazo) {
-            if (p.x < minX) minX = p.x
-            if (p.x > maxX) maxX = p.x
-        }
-        val anchoPixeles = maxX - minX
-        if (anchoPixeles > 0) {
-            escalaRealCalculada = anchoPixeles / anchoRealCm // Cuántos pixeles es 1 cm
-            invalidate()
-        }
-    }
-
-    fun dibujarPiezas(tipo: String, pecho: Float, largo: Float, manga: Float, margen: Float, modoTela: Boolean, anchoTela: Float = 80f) {
+    fun dibujarPiezasMatematicas(tipo: String, pecho: Float, largo: Float, manga: Float, margen: Float) {
         piezas.clear()
-        mostrarTela = modoTela
-        anchoTelaCm = anchoTela
-        esModoTrazado = false // Apagamos el modo escáner
-
+        modoActual = "MATEMATICO"
         val m = margen * escalaBase
+
         if (tipo == "Polo / Camiseta") {
-            piezas.add(crearTorso(pecho, largo, m, true, Color.GREEN))
-            piezas.add(crearTorso(pecho, largo, m, false, Color.BLUE))
-            piezas.add(crearManga(pecho, manga, m, Color.RED))
+            piezas.add(crearTorso(pecho, largo, m, true, colores[0]))
+            piezas.add(crearTorso(pecho, largo, m, false, colores[1]))
+            piezas.add(crearManga(pecho, manga, m, colores[2]))
         } else {
             val tipoPantalon = if (tipo == "Short") "Short" else "Pantalón"
             val largoReal = if (tipo == "Short") largo / 2 else largo
-            piezas.add(crearPierna(pecho, largoReal, m, true, tipoPantalon, Color.GREEN))
-            piezas.add(crearPierna(pecho, largoReal, m, false, tipoPantalon, Color.BLUE))
+            piezas.add(crearPierna(pecho, largoReal, m, true, tipoPantalon, colores[0]))
+            piezas.add(crearPierna(pecho, largoReal, m, false, tipoPantalon, colores[1]))
         }
         invalidate()
     }
 
+    // --- LÓGICA DE CALIBRACIÓN 2D (ANCHO Y LARGO) ---
+    fun calibrarEscala2D(anchoRealCm: Float, largoRealCm: Float) {
+        if (puntosCrudos.size < 5) return
+        
+        // 1. Calcular el Bounding Box de los puntos que dibujaste
+        var minX = Float.MAX_VALUE; var maxX = Float.MIN_VALUE
+        var minY = Float.MAX_VALUE; var maxY = Float.MIN_VALUE
+        for (p in puntosCrudos) {
+            if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x
+            if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y
+        }
+        
+        val anchoPx = maxX - minX
+        val altoPx = maxY - minY
+        
+        if (anchoPx <= 0 || altoPx <= 0) return
+
+        // 2. Calcular factores de escala
+        val scaleX = (anchoRealCm * escalaBase) / anchoPx
+        val scaleY = (largoRealCm * escalaBase) / altoPx
+
+        // 3. Aplicar matriz de transformación al path original
+        val matrix = Matrix()
+        matrix.postTranslate(-minX, -minY) // Mover al origen
+        matrix.postScale(scaleX, scaleY)   // Escalar a las medidas reales
+        
+        val nuevoPath = Path()
+        nuevoPath.set(pathTrazoCrudo)
+        nuevoPath.transform(matrix)
+        
+        // 4. Suavizar el trazo (Bezier Quadrática)
+        pathTrazoCalibrado = suavizarPath(nuevoPath)
+        
+        // 5. Empaquetar como una pieza válida para el Nesting
+        piezas.clear()
+        piezas.add(Pieza("Molde Escaneado", pathTrazoCalibrado!!, anchoRealCm * escalaBase, largoRealCm * escalaBase, colores[2]))
+        
+        modoActual = "MATEMATICO" // Salir del modo escáner para ver el resultado limpio
+        invalidate()
+    }
+
+    // Algoritmo matemático para suavizar líneas
+    private fun suavizarPath(pathOriginal: Path): Path {
+        val pathSuave = Path()
+        val pm = PathMeasure(pathOriginal, false)
+        val length = pm.length
+        val numPuntos = (length / 20).toInt().coerceAtLeast(10)
+        val pos = FloatArray(2)
+        val tan = FloatArray(2)
+        
+        var prevX = 0f; var prevY = 0f
+        for (i in 0..numPuntos) {
+            pm.getPosTan(length * i / numPuntos, pos, tan)
+            if (i == 0) {
+                pathSuave.moveTo(pos[0], pos[1])
+                prevX = pos[0]; prevY = pos[1]
+            } else {
+                val midX = (prevX + pos[0]) / 2
+                val midY = (prevY + pos[1]) / 2
+                pathSuave.quadTo(prevX, prevY, midX, midY)
+                prevX = pos[0]; prevY = pos[1]
+            }
+        }
+        pathSuave.lineTo(prevX, prevY)
+        return pathSuave
+    }
+
+    // --- LÓGICA DE ACOMODO EN TELA (NESTING) ---
+    fun acomodarEnTela(anchoTelaCm: Float) {
+        if (piezas.isEmpty()) return
+        modoActual = "NESTING"
+        val anchoTelaPx = anchoTelaCm * escalaBase
+        
+        // Algoritmo de empaquetado simple (Bottom-Left + Rotación 90)
+        var currX = 10f
+        var currY = 100f
+        var maxRowHeight = 0f
+
+        for (p in piezas) {
+            // Recalcular Bounding Box de la pieza real
+            val bounds = RectF()
+            p.path.computeBounds(bounds, true)
+            p.ancho = bounds.width()
+            p.alto = bounds.height()
+
+            // ¿Cabe a lo ancho?
+            if (currX + p.ancho > anchoTelaPx) {
+                // Intentar rotarla
+                val matrix = Matrix()
+                matrix.postRotate(90f)
+                val pathRotado = Path()
+                pathRotado.set(p.path)
+                pathRotado.transform(matrix)
+                
+                val boundsRot = RectF()
+                pathRotado.computeBounds(boundsRot, true)
+                
+                if (currX + boundsRot.width() <= anchoTelaPx) {
+                    // Sí cabe rotada, aplicar cambios
+                    p.path = pathRotado
+                    p.ancho = boundsRot.width()
+                    p.alto = boundsRot.height()
+                } else {
+                    // No cabe, saltar de fila
+                    currX = 10f
+                    currY += maxRowHeight + 20f
+                    maxRowHeight = 0f
+                }
+            }
+            
+            // Guardar la posición de dibujo en un tag (usando Matrix local)
+            val mat = Matrix()
+            mat.postTranslate(currX - bounds.left, currY - bounds.top)
+            p.path.transform(mat)
+
+            currX += p.ancho + 15f
+            maxRowHeight = max(maxRowHeight, p.alto)
+        }
+        invalidate()
+    }
+
+    // --- DIBUJADO EN PANTALLA ---
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (!esModoTrazado) return false
+        if (modoActual != "ESCANER") return false
 
         when (event.action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                val x = event.x
-                val y = event.y
-                puntosTrazo.add(PointF(x, y))
-                
-                if (puntosTrazo.size == 1) {
-                    pathTrazo.moveTo(x, y)
+                val x = event.x; val y = event.y
+                if (puntosCrudos.isEmpty()) {
+                    pathTrazoCrudo.moveTo(x, y)
                 } else {
-                    pathTrazo.lineTo(x, y)
+                    pathTrazoCrudo.lineTo(x, y)
                 }
+                puntosCrudos.add(PointF(x, y))
                 invalidate()
                 return true
             }
@@ -100,79 +204,53 @@ class MoldView(context: Context) : View(context) {
         super.onDraw(canvas)
         canvas.drawColor(Color.WHITE)
 
-        // MODO ESCÁNER: Dibujar foto y trazo del dedo
-        if (esModoTrazado && fotoFondo != null) {
-            // Ajustar la imagen para que quepa en la pantalla
-            val scale = minOf(width.toFloat() / fotoFondo!!.width, height.toFloat() / fotoFondo!!.height)
-            val matrix = Matrix()
-            matrix.postScale(scale, scale)
-            canvas.drawBitmap(fotoFondo!!, matrix, null)
-
-            canvas.drawPath(pathTrazo, paintTrazo) // Dibuja la línea roja de tu dedo
-            canvas.drawText("Traza el borde. Escala calculada: 1cm = ${"%.2f".format(escalaRealCalculada)}px", 20f, 40f, paintTexto)
-            return
-        }
-
-        // MODO NESTING: Acomodar moldes
-        if (mostrarTela) {
-            val telaAnchoPx = anchoTelaCm * escalaBase
-            canvas.drawRect(0f, 0f, telaAnchoPx, height.toFloat(), paintTela)
-            canvas.drawText("Ancho Tela: ${anchoTelaCm.toInt()} cm", 20f, 40f, paintTexto)
-
-            var currX = 10f
-            var currY = 100f
-            var maxRowHeight = 0f
-
-            for (p in piezas) {
-                var anchoActual = p.ancho
-                var altoActual = p.alto
-
-                if (currX + anchoActual > telaAnchoPx) {
-                    val anchoRotado = p.alto
-                    if (currX + anchoRotado <= telaAnchoPx) {
-                        p.rotada = true
-                        anchoActual = anchoRotado
-                        altoActual = p.ancho
-                    } else {
-                        currX = 10f
-                        currY += maxRowHeight + 20f
-                        maxRowHeight = 0f
-                    }
+        when (modoActual) {
+            "ESCANER" -> {
+                fotoFondo?.let {
+                    val scale = min(width.toFloat() / it.width, height.toFloat() / it.height)
+                    val matrix = Matrix()
+                    matrix.postScale(scale, scale)
+                    canvas.drawBitmap(it, matrix, null)
                 }
-                
-                canvas.save()
-                canvas.translate(currX, currY)
-                if (p.rotada) {
-                    canvas.rotate(90f)
-                    canvas.translate(0f, -p.ancho)
-                }
-                val fillPaint = Paint(paintRelleno).apply { color = p.color }
-                canvas.drawPath(p.path, fillPaint)
-                canvas.drawPath(p.path, paintBorde)
-                canvas.drawText(p.nombre, 20f, 40f, paintTexto)
-                canvas.restore()
-
-                currX += anchoActual + 15f
-                maxRowHeight = max(maxRowHeight, altoActual)
+                canvas.drawPath(pathTrazoCrudo, paintTrazo)
+                canvas.drawText("Dibuja el contorno de la pieza", 20f, 50f, paintTexto)
             }
-        } else {
-            // MODO SUELTO
-            var offsetX = 50f
-            var offsetY = 100f
-            for (p in piezas) {
-                canvas.save()
-                canvas.translate(offsetX, offsetY)
-                val fillPaint = Paint(paintRelleno).apply { color = p.color }
-                canvas.drawPath(p.path, fillPaint)
-                canvas.drawPath(p.path, paintBorde)
-                canvas.drawText(p.nombre, 20f, 40f, paintTexto)
-                canvas.restore()
-                offsetX += p.ancho + 50f
+            "MATEMATICO" -> {
+                if (piezas.isEmpty()) return
+                // Dibuja todas las piezas lado a lado
+                var offsetX = 50f
+                var offsetY = 100f
+                for (p in piezas) {
+                    val bounds = RectF()
+                    p.path.computeBounds(bounds, true)
+                    
+                    canvas.save()
+                    canvas.translate(offsetX, offsetY)
+                    val fillPaint = Paint(paintRelleno).apply { color = p.color }
+                    canvas.drawPath(p.path, fillPaint)
+                    canvas.drawPath(p.path, paintBorde)
+                    canvas.drawText(p.nombre, 20f, 40f, paintTexto)
+                    canvas.restore()
+                    
+                    offsetX += bounds.width() + 50f
+                }
+            }
+            "NESTING" -> {
+                val anchoTelaPx = anchoTelaCm * escalaBase
+                canvas.drawRect(0f, 0f, anchoTelaPx, height.toFloat(), paintTela)
+                canvas.drawText("Tela: ${anchoTelaCm.toInt()} cm", 20f, 50f, paintTexto)
+
+                for (p in piezas) {
+                    val fillPaint = Paint(paintRelleno).apply { color = p.color }
+                    canvas.drawPath(p.path, fillPaint)
+                    canvas.drawPath(p.path, paintBorde)
+                    canvas.drawText(p.nombre, 20f, 40f, paintTexto) // Nota: ajustar posición de texto si se mueve
+                }
             }
         }
     }
 
-    // --- MATEMÁTICAS DE MOLDES ---
+    // --- MATEMÁTICAS DE MOLDES (FÓRMULAS CAD) ---
     private fun crearTorso(pecho: Float, largo: Float, m: Float, esDelantero: Boolean, color: Int): Pieza {
         val bw = ((pecho / 4f) * escalaBase) + m; val L = (largo * escalaBase) + m
         val nw = ((pecho / 12f) * escalaBase); val sl = ((pecho / 18f) * escalaBase); val ad = ((pecho / 4.5f) * escalaBase) + m
