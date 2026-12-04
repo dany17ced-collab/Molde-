@@ -12,7 +12,11 @@ class MoldView(context: Context) : View(context) {
     private val paintRelleno = Paint().apply { style = Paint.Style.FILL; alpha = 50; isAntiAlias = true }
     private val paintTexto = Paint().apply { color = Color.BLACK; textSize = 40f; isAntiAlias = true; typeface = Typeface.DEFAULT_BOLD }
     private val paintTela = Paint().apply { color = Color.parseColor("#888888"); style = Paint.Style.STROKE; strokeWidth = 4f; pathEffect = DashPathEffect(floatArrayOf(15f, 15f), 0f) }
-    private val paintTrazo = Paint().apply { color = Color.RED; style = Paint.Style.STROKE; strokeWidth = 6f; isAntiAlias = true }
+    
+    private val paintTrazo = Paint().apply { 
+        color = Color.RED; style = Paint.Style.STROKE; strokeWidth = 6f; isAntiAlias = true; 
+        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND 
+    }
     
     private val escalaBase = 3.0f 
     private var modo = "MENU" 
@@ -23,13 +27,29 @@ class MoldView(context: Context) : View(context) {
 
     private val todasLasTallas = arrayOf("2", "4", "6", "8", "10", "12", "14", "16", "S", "M", "L", "XL")
 
-    // Variables para el Escáner
+    // Variables para el Escáner RÁPIDO
     private var fotoFondo: Bitmap? = null
+    private var bitmapTrazo: Bitmap? = null // Capa transparente para dibujo rápido
+    private var canvasTrazo: Canvas? = null  // Lienzo de la capa transparente
     private var pathTrazoCrudo = Path()
     private var puntosCrudos = mutableListOf<PointF>()
     private var piezaEscaneada: PiezaDibujo? = null
+    
+    private var lastX = 0f
+    private var lastY = 0f
 
     data class PiezaDibujo(val path: Path, val talla: String, val tipo: String, val color: Int)
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) {
+            // Creamos la capa transparente del tamaño de la pantalla
+            if (bitmapTrazo == null || bitmapTrazo?.width != w || bitmapTrazo?.height != h) {
+                bitmapTrazo = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                canvasTrazo = Canvas(bitmapTrazo!!)
+            }
+        }
+    }
 
     fun mostrarMenuPrincipal() {
         modo = "MENU"
@@ -40,7 +60,7 @@ class MoldView(context: Context) : View(context) {
     fun configurarY_DibujarGrading(tipo: String, tallaBase: String, pecho: Float, largo: Float, manga: Float, tallas: List<String>) {
         modo = "GRADING"
         piezasGrading.clear()
-        piezasNesting.clear() // Limpiamos el nesting anterior para que se regenere con estos datos
+        piezasNesting.clear()
         
         val indexBase = todasLasTallas.indexOf(tallaBase)
         val coloresTallas = arrayOf(Color.BLUE, Color.GREEN, Color.RED, Color.MAGENTA, Color.CYAN, Color.YELLOW)
@@ -52,11 +72,8 @@ class MoldView(context: Context) : View(context) {
             val pManga = manga + (diff * 1f)
             val color = coloresTallas[index % coloresTallas.size]
 
-            // Frente
             piezasGrading.add(PiezaDibujo(generarPiezaMatematica(tipo, pPecho, pLargo, true), talla, "Frente", color))
-            // Espalda
             piezasGrading.add(PiezaDibujo(generarPiezaMatematica(tipo, pPecho, pLargo, false), talla, "Espalda", color))
-            // Manga
             piezasGrading.add(PiezaDibujo(generarMangaMatematica(pPecho, pManga), talla, "Manga", color))
         }
         invalidate()
@@ -68,12 +85,19 @@ class MoldView(context: Context) : View(context) {
         pathTrazoCrudo.reset()
         puntosCrudos.clear()
         piezaEscaneada = null
+        
+        // Limpiamos el lienzo transparente
+        bitmapTrazo?.eraseColor(Color.TRANSPARENT)
+        
         modo = "ESCANER"
         invalidate()
     }
 
     fun calibrarEscalaEscaneo(anchoReal: Float, largoReal: Float) {
-        if (puntosCrudos.size < 5) return
+        if (puntosCrudos.size < 5) {
+            // Si hay muy pocos puntos, no hace nada
+            return
+        }
         
         var minX = Float.MAX_VALUE; var maxX = Float.MIN_VALUE
         var minY = Float.MAX_VALUE; var maxY = Float.MIN_VALUE
@@ -99,7 +123,6 @@ class MoldView(context: Context) : View(context) {
         
         val pathSuave = suavizarPath(nuevoPath)
         
-        // Guardamos la pieza escaneada
         piezaEscaneada = PiezaDibujo(pathSuave, "Escaneada", "Molde Real", Color.parseColor("#ff5722"))
         modo = "ESCANER_RESULTADO"
         invalidate()
@@ -137,7 +160,6 @@ class MoldView(context: Context) : View(context) {
         anchoTelaGlobal = anchoTela
         piezasNesting.clear()
         
-        // 1. Juntar todas las piezas (Matemáticas + Escaneadas)
         val listaParaAcomodar = mutableListOf<PiezaDibujo>()
         listaParaAcomodar.addAll(piezasGrading)
         piezaEscaneada?.let { listaParaAcomodar.add(it) }
@@ -147,7 +169,6 @@ class MoldView(context: Context) : View(context) {
             return
         }
 
-        // 2. Algoritmo de empaquetado (Nesting) Bottom-Left
         val anchoTelaPx = anchoTela * escalaBase
         var currX = 10f
         var currY = 100f
@@ -160,7 +181,6 @@ class MoldView(context: Context) : View(context) {
             var altoPieza = bounds.height()
 
             if (currX + anchoPieza > anchoTelaPx) {
-                // Intentar rotar
                 val matrix = Matrix()
                 matrix.postRotate(90f)
                 val pathRotado = Path()
@@ -195,14 +215,32 @@ class MoldView(context: Context) : View(context) {
         invalidate()
     }
 
-    // --- DIBUJADO GENERAL ---
+    // --- DIBUJADO TÁCTIL (SÚPER RÁPIDO) ---
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (modo != "ESCANER") return false
+        
         when (event.action) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                val x = event.x; val y = event.y
-                if (puntosCrudos.isEmpty()) pathTrazoCrudo.moveTo(x, y) else pathTrazoCrudo.lineTo(x, y)
+            MotionEvent.ACTION_DOWN -> {
+                lastX = event.x
+                lastY = event.y
+                pathTrazoCrudo.moveTo(event.x, event.y)
+                puntosCrudos.add(PointF(event.x, event.y))
+                // Pintamos un punto en la capa
+                canvasTrazo?.drawPoint(event.x, event.y, paintTrazo)
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val x = event.x
+                val y = event.y
+                // Pintamos la línea en la capa transparente (Sin recalcular el Path gigante en pantalla)
+                canvasTrazo?.drawLine(lastX, lastY, x, y, paintTrazo)
+                
+                pathTrazoCrudo.lineTo(x, y)
                 puntosCrudos.add(PointF(x, y))
+                
+                lastX = x
+                lastY = y
                 invalidate()
                 return true
             }
@@ -216,12 +254,11 @@ class MoldView(context: Context) : View(context) {
 
         when (modo) {
             "MENU" -> {
-                canvas.drawText("Selecciona una opción arriba", 50f, 100f, paintTexto)
+                canvas.drawText("Selecciona una opción", 50f, 100f, paintTexto)
             }
             "GRADING" -> {
                 var offsetX = 50f
                 val offsetY = 150f
-                // Agrupar por talla para dibujarlas superpuestas
                 val agrupadas = piezasGrading.groupBy { it.talla }
                 agrupadas.forEach { (talla, piezas) ->
                     piezas.forEach { p ->
@@ -238,23 +275,29 @@ class MoldView(context: Context) : View(context) {
                 }
             }
             "ESCANER" -> {
+                // Dibujamos la foto
                 fotoFondo?.let {
                     val scale = min(width.toFloat() / it.width, height.toFloat() / it.height)
                     val matrix = Matrix()
                     matrix.postScale(scale, scale)
                     canvas.drawBitmap(it, matrix, null)
                 }
-                canvas.drawPath(pathTrazoCrudo, paintTrazo)
+                // Dibujamos la CAPA TRANSPARENTE (donde está el trazo rojo)
+                bitmapTrazo?.let {
+                    canvas.drawBitmap(it, 0f, 0f, null)
+                }
                 canvas.drawText("Dibuja el contorno sobre la foto", 20f, 50f, paintTexto)
             }
             "ESCANER_RESULTADO" -> {
-                canvas.drawText("Molde Escaneado (Calibrado)", 20f, 50f, paintTexto)
+                canvas.drawText("Molde Escaneado", 20f, 50f, paintTexto)
                 piezaEscaneada?.let {
                     paintRelleno.color = it.color
                     paintBorde.color = it.color
+                    canvas.save()
                     canvas.translate(50f, 100f)
                     canvas.drawPath(it.path, paintRelleno)
                     canvas.drawPath(it.path, paintBorde)
+                    canvas.restore()
                 }
             }
             "NESTING" -> {
@@ -263,7 +306,7 @@ class MoldView(context: Context) : View(context) {
                 canvas.drawText("Tela: ${anchoTelaGlobal.toInt()} cm", 20f, 50f, paintTexto)
 
                 for (p in piezasNesting) {
-                    paintRelleno.color = Color.parseColor("#4CAF50") // Verde para producción
+                    paintRelleno.color = Color.parseColor("#4CAF50")
                     canvas.drawPath(p.path, paintRelleno)
                     paintBorde.color = Color.BLACK
                     canvas.drawPath(p.path, paintBorde)
