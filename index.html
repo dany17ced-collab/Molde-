@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moldes: escalado y trazo</title>
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--mut:#6b6b66;--card:#fff;--bd:#d8d8d0;--ac:#0f766e;--acf:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--fg:#eeeeea;--mut:#a3a39d;--card:#222220;--bd:#3a3a36;--ac:#2dd4bf;--acf:#06201c}}
+:root[data-theme="dark"]{--bg:#161615;--fg:#eeeeea;--mut:#a3a39d;--card:#222220;--bd:#3a3a36;--ac:#2dd4bf;--acf:#06201c}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:auto;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:12px;max-width:900px}
+h1{font-size:20px;margin:4px 0 2px}h2{font-size:16px;margin:0 0 8px}
+.sub{color:var(--mut);font-size:13px;margin:4px 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--mut);margin:6px 0 2px}
+input,select{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.m{display:grid;grid-template-columns:1fr 80px 80px;gap:6px;align-items:center;margin:4px 0;font-size:14px}
+.m input{padding:6px}
+button{font:inherit;border:0;border-radius:8px;padding:9px 12px;background:var(--ac);color:var(--acf);cursor:pointer;margin:6px 6px 0 0}
+button.s{background:transparent;color:var(--fg);border:1px solid var(--bd)}
+.lt{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--bd);padding:6px 0;font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:8px 0}
+.stat{background:var(--bg);border-radius:8px;padding:8px}.stat b{display:block;font-size:19px}.stat span{font-size:12px;color:var(--mut)}
+.mk{overflow:auto;border:1px solid var(--bd);border-radius:8px;background:#fff}
+#mk svg{display:block;width:100%;height:auto}
+.err{color:#c0392b;font-size:13px;margin-top:6px}
+#sheets{display:none}.keep{position:absolute;width:0;height:0}
+@media print{body>*:not(#sheets):not(.keep){display:none!important}body{padding:0;max-width:none}#sheets{display:block}.sh{break-after:page;overflow:hidden}.sh svg{display:block}}
+</style><style id="ps"></style></head>
+<body>
+<h1>Moldes: escalado y trazo</h1>
+<div class="sub">Elige la prenda, confirma las medidas, escala por tallas y acomoda en el ancho de tela. Imprime a escala real en cualquier papel.</div>
+
+<div class="card"><h2>1. Prenda y medidas</h2>
+<div class="row"><div><label>Prenda</label><select id="gt" onchange="form()"></select></div>
+<div><label>Para</label><select id="gg" onchange="form()"><option value="n">Niños</option><option value="a">Adultos</option></select></div>
+<div><label>Talla base</label><select id="bs" onchange="form()"></select></div></div>
+<div class="m" style="color:var(--mut);font-size:12px"><span>Medida (cm) de la talla base</span><span>Valor</span><span>+cm por talla</span></div>
+<div id="mf"></div>
+<div class="sub">Los valores vienen de una tabla estándar de referencia. Cámbialos por tus medidas reales si las tienes. El molde se construye con estas medidas más holgura.</div>
+<label>Margen de costura (cm)</label><input id="sa" type="number" step="0.5" value="1">
+<h2 style="margin-top:12px">2. Tallas y cantidad de prendas</h2>
+<div class="row" id="qs"></div>
+<button onclick="add()">Agregar al trazo</button><div class="err" id="e1"></div></div>
+
+<div class="card"><h2>Lote a cortar</h2><div id="ll"></div></div>
+
+<div class="card"><h2>3. Tela, trazo y papel</h2>
+<div class="row"><div><label>Ancho útil de tela (cm)</label><input id="w" type="number" value="150"></div>
+<div><label>Separación entre piezas (cm)</label><input id="gap" type="number" step="0.5" value="1"></div>
+<div><label>Papel de impresión</label><select id="pp"></select></div>
+<div><label>Traslape entre hojas (cm)</label><input id="ov" type="number" step="0.5" value="1.5"></div></div>
+<label style="display:flex;gap:8px;align-items:center"><input id="free" type="checkbox" style="width:auto"> Permitir girar piezas 90°</label>
+<button onclick="run()">Acomodar en la tela</button></div>
+
+<div class="card" id="rc" style="display:none"><h2>Resultado</h2>
+<div class="stats" id="st"></div>
+<div class="mk" id="mk"></div><div class="err" id="me"></div>
+<div class="sub" id="pi"></div>
+<div class="sub">Para imprimir usa Exportar → PDF en la página del artefacto y elige 100%. Con papel pequeño (A4, A3…) el trazo sale partido en hojas con traslape y numeradas Fila-Columna, para pegar. Las líneas rojas punteadas muestran los cortes de hoja. Con la opción Rollo sale en una sola pieza del tamaño exacto.</div></div>
+<div id="sheets"></div><svg class="keep"><defs><g id="mg"></g></defs></svg>
+
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const T={n:{s:["2","4","6","8","10","12"],pecho:[54,58,62,66,70,74],hombro:[28,30,32,34,36,38],lpolo:[38,42,46,50,54,58],mpolo:[11,12,13,14,15,16],mlarga:[36,41,46,51,56,60],cintura:[50,52,55,58,61,64],cadera:[56,60,65,70,75,80],tiro:[17,19,21,23,25,27],lshort:[28,31,34,37,40,43],lpant:[55,63,72,80,88,96],bajo:[40,42,44,46,48,50]},
+a:{s:["S","M","L","XL"],pecho:[92,100,108,116],hombro:[42,44,46,48],lpolo:[68,70,72,74],mpolo:[21,22,23,24],mlarga:[60,62,63,64],cintura:[74,80,86,92],cadera:[94,100,106,112],tiro:[26,27,28,29],lshort:[50,52,54,56],lpant:[100,102,104,106],bajo:[60,62,64,66]}};
+for(const g in T)T[g].bajop=T[g].bajo.map(x=>Math.round(x*.8));
+const PE=[["pecho","Pecho (contorno)","pecho"],["hombro","Hombro a hombro","hombro"]],PB=[["cintura","Cintura (contorno)","cintura"],["cadera","Cadera (contorno)","cadera"],["tiro","Tiro (alto de entrepierna)","tiro"]];
+const G={polo:{n:"Polo / camiseta",k:[...PE,["largo","Largo total","lpolo"],["manga","Largo de manga","mpolo"]]},
+casaca:{n:"Casaca",k:[...PE,["largo","Largo total","lpolo"],["manga","Largo de manga","mlarga"]]},
+short:{n:"Short",k:[...PB,["largo","Largo total","lshort"],["bajo","Bajo (contorno)","bajo"]]},
+pantalon:{n:"Pantalón",k:[...PB,["largo","Largo total","lpant"],["bajo","Bajo (contorno)","bajop"]]}};
+const PAPER={A4:[21,29.7],A3:[29.7,42],A2:[42,59.4],A1:[59.4,84.1],A0:[84.1,118.9],Carta:[21.6,27.9],Oficio:[21.6,35.6]};
+$("gt").innerHTML=Object.keys(G).map(k=>`<option value="${k}">${G[k].n}</option>`).join("");
+$("pp").innerHTML=Object.keys(PAPER).map(k=>`<option>${k}</option>`).join("")+'<option value="R">Rollo / plotter (una pieza)</option>';
+let lots=[];
+try{lots=JSON.parse(localStorage.getItem("moldes2")||"[]")}catch(e){}
+const sv=()=>{try{localStorage.setItem("moldes2",JSON.stringify(lots))}catch(e){}};
+function tb(){return T[$("gg").value]}
+function form(){const t=tb(),b=$("bs"),keep=b.dataset.g==$("gg").value?b.value:null;
+if(b.dataset.g!=$("gg").value){b.innerHTML=t.s.map(s=>`<option>${s}</option>`).join("");b.dataset.g=$("gg").value;b.value=t.s[Math.min(1,t.s.length-1)]}
+const bi=t.s.indexOf(b.value);
+$("mf").innerHTML=G[$("gt").value].k.map(([k,l,src],i)=>{const a=t[src],st=(a[a.length-1]-a[0])/(a.length-1);
+return`<div class="m"><span>${l}</span><input id="v${i}" type="number" step="0.5" value="${a[bi]}"><input id="d${i}" type="number" step="0.5" value="${+st.toFixed(1)}"></div>`}).join("");
+$("qs").innerHTML=t.s.map((s,j)=>`<div><label>Talla ${s}</label><input id="q${j}" type="number" min="0" value="${j==bi?1:0}"></div>`).join("")}
+const Q=(a,c,b,n=6)=>{const r=[];for(let i=1;i<=n;i++){const t=i/n,u=1-t;r.push([u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1]])}return r};
+const full=h=>h.concat(h.slice(1,-1).reverse().map(([x,y])=>[-x,y]));
+function top(m,ease,nd){const bw=(m.pecho+ease)/4,nw=m.pecho/12+2,sw=m.hombro/2,sl=m.pecho/18,ad=m.pecho/4.5,L=m.largo;
+return[[0,nd+nw],...Q([0,nd+nw],[0,0],[nw,0]),[sw,sl],...Q([sw,sl],[sw-1.5,sl+ad],[bw,sl+ad]),[bw,L],[0,L]]}
+function sleeve(m,ease,lg){const sw2=(m.pecho+ease)/6,ad=m.pecho/4.5,ch=ad*.55,cw=sw2*(lg?.7:.85);
+return full([[0,0],...Q([0,0],[sw2*.7,0],[sw2,ch]),[cw,m.manga],[0,m.manga]])}
+function leg(m,back){const wt=m.cintura/4+(back?3:2),hw=m.cadera/4+(back?3:2),ce=m.cadera/(back?8:16),h=m.bajo/2+(back?1:-1),T0=back?-2:0,t=m.tiro;
+return[[0,T0],[wt,T0-(back?.5:0)],[hw,t*.5],[hw+ce*.7,t*.9],[hw+ce,t],[h,m.largo],[0,m.largo]]}
+function gen(type,m){
+if(type=="polo")return[{n:"Delantero",pts:full(top(m,4,1)),q:1},{n:"Espalda",pts:full(top(m,4,-1)),q:1},{n:"Manga",pts:sleeve(m,4,0),q:2}];
+if(type=="casaca")return[{n:"Delantero",pts:top(m,12,1),q:2},{n:"Espalda",pts:full(top(m,12,-1)),q:1},{n:"Manga",pts:sleeve(m,12,1),q:2}];
+return[{n:"Delantero",pts:leg(m,0),q:2},{n:"Trasero",pts:leg(m,1),q:2}]}
+const sa2=p=>{let a=0;for(let i=0;i<p.length;i++){const[x1,y1]=p[i],[x2,y2]=p[(i+1)%p.length];a+=x1*y2-x2*y1}return a/2};
+const nr=(a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;return[dy/l,-dx/l]};
+function off(p,d){if(!d)return p;const s=sa2(p)>0?1:-1,n=p.length;return p.map((q,i)=>{const e1=nr(p[(i+n-1)%n],q),e2=nr(q,p[(i+1)%n]);let x=e1[0]+e2[0],y=e1[1]+e2[1];const l=Math.hypot(x,y)||1;x/=l;y/=l;const c=Math.max(.5,x*e1[0]+y*e1[1]);return[q[0]+s*x*d/c,q[1]+s*y*d/c]})}
+function add(){const t=tb(),type=$("gt").value,bi=t.s.indexOf($("bs").value),ks=G[type].k,sa=+$("sa").value||0;let n=0;
+t.s.forEach((s,j)=>{const c=+$("q"+j).value||0;if(c<1)return;const m={};
+ks.forEach(([k],i)=>{m[k]=+$("v"+i).value+(j-bi)*(+$("d"+i).value)});
+const ps=gen(type,m).map(p=>({n:p.n,q:p.q,pts:off(p.pts,sa).map(q=>[+q[0].toFixed(2),+q[1].toFixed(2)])}));
+lots.push({lab:`${G[type].n} ${$("gg").value=="n"?"niño":"adulto"} T${s}`,s,c,ps});n++});
+$("e1").textContent=n?"":"Pon al menos una talla con cantidad mayor a 0.";sv();ll()}
+function ll(){$("ll").innerHTML=lots.map((l,i)=>`<div class="lt"><span>${esc(l.lab)} × ${l.c}</span><button class="s" onclick="lots.splice(${i},1);sv();ll()">Quitar</button></div>`).join("")||'<div class="sub">Aún no agregas prendas.</div>'}
+const area=p=>Math.abs(sa2(p));
+function bbox(p){let a=1e9,b=1e9,c=-1e9,d=-1e9;p.forEach(([x,y])=>{a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)});return[a,b,c,d]}
+function rot(p,a){return a?p.map(([x,y])=>a==90?[-y,x]:a==180?[-x,-y]:[y,-x]):p}
+function norm(p){const[a,b]=bbox(p);return p.map(([x,y])=>[x-a,y-b])}
+function inside(p,x,y){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,yi]=p[i],[xj,yj]=p[j];if((yi>y)!=(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c}return c}
+function raster(p){const[,,mx,my]=bbox(p),w=Math.ceil(mx),h=Math.ceil(my),c=[];for(let j=0;j<h;j++)for(let i=0;i<w;i++)if(inside(p,i+.5,j+.5))c.push(i,j);return{w,h,c}}
+const COL=i=>`hsl(${(i*67+170)%360} 55% 62%)`;
+function run(){
+$("me").textContent="";const W=Math.floor(+$("w").value),gap=Math.max(0,+$("gap").value||0);
+if(!lots.length||!(W>0)){alert("Agrega prendas al lote y escribe el ancho de tela.");return}
+const items=[];lots.forEach((l,li)=>l.ps.forEach(p=>{for(let q=0;q<p.q*l.c;q++)items.push({n:p.n,s:l.s,li,pts:p.pts,a:area(p.pts),key:li+p.n})}));
+items.sort((a,b)=>b.a-a.a);
+const angs=$("free").checked?[0,90,180,270]:[0,180],rows=Math.ceil(items.reduce((t,i)=>t+i.a,0)*3/W)+300;
+if(W*rows>4e7){$("me").textContent="Demasiadas piezas.";return}
+const g=new Uint8Array(W*rows),cache={},d=Math.ceil(gap/2),placed=[];let used=0,bad=0;
+const fit=(r,x,y)=>{for(let i=0;i<r.c.length;i+=2)if(g[(y+r.c[i+1])*W+x+r.c[i]])return false;return true};
+for(const it of items){let best=null;
+for(const a of angs){const k=it.key+a;if(!cache[k]){const q=norm(rot(it.pts,a));cache[k]={q,r:raster(q)}}
+const{q,r}=cache[k];if(r.w>W)continue;const lim=best?best.top:rows;let f=null;
+for(let y=0;y+r.h<=lim&&!f;y++)for(let x=0;x+r.w<=W;x++)if(fit(r,x,y)){f=[x,y];break}
+if(f){const tp=f[1]+r.h;if(!best||tp<best.top||(tp==best.top&&f[0]<best.x))best={top:tp,x:f[0],y:f[1],q,r}}}
+if(!best){bad++;continue}
+for(let i=0;i<best.r.c.length;i+=2){const cx=best.x+best.r.c[i],cy=best.y+best.r.c[i+1];
+for(let dy=-d;dy<=d;dy++)for(let dx=-d;dx<=d;dx++){const X=cx+dx,Y=cy+dy;if(X>=0&&X<W&&Y>=0&&Y<rows)g[Y*W+X]=1}}
+used=Math.max(used,best.top);placed.push({it,best})}
+if(bad)$("me").textContent=bad+" pieza(s) no caben en el ancho de tela.";
+const L=Math.max(used,1),tot=placed.reduce((t,o)=>t+o.it.a,0),pr=lots.reduce((t,l)=>t+l.c,0);
+$("st").innerHTML=`<div class="stat"><b>${(L/100).toFixed(2)} m</b><span>largo de tela</span></div><div class="stat"><b>${(tot/(W*L)*100).toFixed(1)}%</b><span>aprovechamiento</span></div><div class="stat"><b>${(L/100/pr).toFixed(2)} m</b><span>por prenda</span></div><div class="stat"><b>${placed.length}</b><span>piezas</span></div>`;
+let s=`<rect width="${W}" height="${L}" fill="#fff" stroke="#555" stroke-width=".3"/>`;
+placed.forEach(({it,best})=>{const w=best.r.w,h=best.r.h,fs=Math.max(1.4,Math.min(w,h)/5);
+s+=`<polygon points="${best.q.map(([x,y])=>(x+best.x).toFixed(1)+","+(y+best.y).toFixed(1)).join(" ")}" fill="${COL(it.li)}" fill-opacity=".55" stroke="#222" stroke-width=".25"/><text x="${best.x+w/2}" y="${best.y+h/2}" font-size="${fs}" text-anchor="middle" fill="#111" font-family="sans-serif">${esc(it.n)} T${esc(it.s)}</text>`});
+$("mg").innerHTML=s;
+const pk=$("pp").value,roll=pk=="R",[pw,ph]=roll?[W,L]:PAPER[pk],ov=roll?0:Math.max(0,+$("ov").value||0),sx=pw-ov,sy=ph-ov,cols=roll?1:Math.max(1,Math.ceil((W-ov)/sx)),rw=roll?1:Math.max(1,Math.ceil((L-ov)/sy));
+let gl="";if(!roll){for(let c=1;c<cols;c++)gl+=`<line x1="${c*sx}" y1="0" x2="${c*sx}" y2="${L}"/>`;for(let r=1;r<rw;r++)gl+=`<line x1="0" y1="${r*sy}" x2="${W}" y2="${r*sy}"/>`}
+$("mk").innerHTML=`<svg viewBox="0 0 ${W} ${L}"><use href="#mg"/><g stroke="#d33" stroke-width=".4" stroke-dasharray="2 1.5">${gl}</g></svg>`;
+let sh="";for(let r=0;r<rw;r++)for(let c=0;c<cols;c++)sh+=`<div class="sh" style="width:${pw}cm;height:${ph}cm"><svg width="${pw}cm" height="${ph}cm" viewBox="${c*sx} ${r*sy} ${pw} ${ph}"><use href="#mg"/><rect x="${c*sx}" y="${r*sy}" width="${pw}" height="${ph}" fill="none" stroke="#888" stroke-width=".1"/><text x="${c*sx+1}" y="${r*sy+2}" font-size="1.2" font-family="sans-serif">${roll?"Trazo completo":"Hoja F"+(r+1)+"-C"+(c+1)}</text></svg></div>`;
+$("sheets").innerHTML=sh;
+$("ps").textContent=`@page{size:${pw}cm ${ph}cm;margin:0}`;
+$("pi").textContent=roll?`Papel: ${pw} × ${ph.toFixed(0)} cm, una sola pieza.`:`Papel ${pk}: ${cols} × ${rw} = ${cols*rw} hojas (${cols} de ancho y ${rw} de largo), con ${ov} cm de traslape.`;
+$("rc").style.display="block";$("rc").scrollIntoView({behavior:"smooth"})}
+form();ll();
+</script></body></html>
