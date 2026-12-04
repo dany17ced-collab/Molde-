@@ -3,9 +3,9 @@ package com.ejemplo.moldes
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Bundle
-import android.print.PrintHelper
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.print.PrintHelper // <-- Importación corregida
 
 class MainActivity : AppCompatActivity() {
     private lateinit var moldView: MoldView
@@ -20,7 +20,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val titulo = TextView(this).apply {
-            text = "Moldes CAD Pro (v3.0)"
+            text = "Moldes CAD Pro (v3.1)"
             textSize = 24f
             setPadding(0, 0, 0, 30)
         }
@@ -90,18 +90,15 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // --- BOTÓN DE EXPORTAR PDF CORREGIDO ---
         val btnPdf = Button(this).apply {
             text = "3. Exportar a PDF / Imprimir"
             setPadding(0, 30, 0, 30)
             setOnClickListener {
                 if (moldView.width > 0 && moldView.height > 0) {
-                    // Tomamos una "foto" de alta resolución del lienzo
                     val bitmap = Bitmap.createBitmap(moldView.width, moldView.height, Bitmap.Config.ARGB_8888)
                     val canvas = Canvas(bitmap)
                     moldView.draw(canvas)
                     
-                    // Enviamos la foto al servicio de impresión de Android
                     val printHelper = PrintHelper(this@MainActivity)
                     printHelper.scaleMode = PrintHelper.SCALE_MODE_FIT
                     printHelper.printBitmap("Molde_CAD", bitmap)
