@@ -22,21 +22,17 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, 30)
         }
 
-        // Selector de Prenda
         val spinPrenda = Spinner(this)
         val prendas = arrayOf("Polo / Camiseta", "Pantalón", "Short")
         spinPrenda.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, prendas)
 
-        // Medidas
         val inputPecho = EditText(this).apply { hint = "Contorno Pecho/Cadera (cm)"; setText("92") }
         val inputLargo = EditText(this).apply { hint = "Largo total (cm)"; setText("70") }
         val inputManga = EditText(this).apply { hint = "Largo Manga (cm)"; setText("21") }
         
-        // Tela
         val lblTela = TextView(this).apply { text = "--- Opciones de Tela ---"; setPadding(0, 20, 0, 0) }
         val inputAnchoTela = EditText(this).apply { hint = "Ancho de la tela (cm)"; setText("150") }
 
-        // Botones
         val btnGenerar = Button(this).apply {
             text = "1. Ver Piezas Sueltas"
             setPadding(0, 30, 0, 30)
@@ -78,7 +74,6 @@ class MainActivity : AppCompatActivity() {
         layout.addView(inputAnchoTela)
         layout.addView(btnTrazo)
         
-        // Tamaño del lienzo donde se dibuja
         val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2000)
         layout.addView(moldView, params)
 
