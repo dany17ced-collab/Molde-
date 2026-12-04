@@ -1,7 +1,6 @@
 package com.ejemplo.moldes
 
 import android.os.Bundle
-import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 
@@ -11,7 +10,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
-        // Usamos un ScrollView para que quepa todo en pantallas pequeñas
         val scroll = ScrollView(this)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -20,60 +18,68 @@ class MainActivity : AppCompatActivity() {
 
         val titulo = TextView(this).apply {
             text = "Moldes CAD Pro"
-            textSize = 22f
+            textSize = 24f
             setPadding(0, 0, 0, 30)
         }
 
         // Selector de Prenda
-        val lblPrenda = TextView(this).apply { text = "Tipo de prenda:" }
         val spinPrenda = Spinner(this)
         val prendas = arrayOf("Polo / Camiseta", "Pantalón", "Short")
         spinPrenda.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, prendas)
 
-        // Selector de Talla
-        val lblTalla = TextView(this).apply { text = "Talla:" }
-        val spinTalla = Spinner(this)
-        val tallas = arrayOf("S", "M", "L", "XL")
-        spinTalla.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, tallas)
-
-        // Inputs de medidas
-        val inputPecho = EditText(this).apply { hint = "Pecho (cm)"; setText("92") }
-        val inputLargo = EditText(this).apply { hint = "Largo (cm)"; setText("70") }
+        // Medidas
+        val inputPecho = EditText(this).apply { hint = "Contorno Pecho/Cadera (cm)"; setText("92") }
+        val inputLargo = EditText(this).apply { hint = "Largo total (cm)"; setText("70") }
         val inputManga = EditText(this).apply { hint = "Largo Manga (cm)"; setText("21") }
+        
+        // Tela
+        val lblTela = TextView(this).apply { text = "--- Opciones de Tela ---"; setPadding(0, 20, 0, 0) }
+        val inputAnchoTela = EditText(this).apply { hint = "Ancho de la tela (cm)"; setText("150") }
 
+        // Botones
         val btnGenerar = Button(this).apply {
-            text = "Generar Molde"
+            text = "1. Ver Piezas Sueltas"
             setPadding(0, 30, 0, 30)
             setOnClickListener {
-                val pecho = inputPecho.text.toString().toFloatOrNull() ?: 92f
-                val largo = inputLargo.text.toString().toFloatOrNull() ?: 70f
-                val manga = inputManga.text.toString().toFloatOrNull() ?: 21f
-                
-                // Enviamos los datos al lienzo
-                moldView.configurarPrenda(
+                moldView.dibujarPiezas(
                     tipo = spinPrenda.selectedItem.toString(),
-                    pecho = pecho,
-                    largo = largo,
-                    manga = manga
+                    pecho = inputPecho.text.toString().toFloatOrNull() ?: 92f,
+                    largo = inputLargo.text.toString().toFloatOrNull() ?: 70f,
+                    manga = inputManga.text.toString().toFloatOrNull() ?: 21f,
+                    modoTela = false
+                )
+            }
+        }
+
+        val btnTrazo = Button(this).apply {
+            text = "2. Hacer Trazo en Tela (Nesting)"
+            setPadding(0, 30, 0, 30)
+            setOnClickListener {
+                moldView.dibujarPiezas(
+                    tipo = spinPrenda.selectedItem.toString(),
+                    pecho = inputPecho.text.toString().toFloatOrNull() ?: 92f,
+                    largo = inputLargo.text.toString().toFloatOrNull() ?: 70f,
+                    manga = inputManga.text.toString().toFloatOrNull() ?: 21f,
+                    modoTela = true,
+                    anchoTela = inputAnchoTela.text.toString().toFloatOrNull() ?: 150f
                 )
             }
         }
 
         moldView = MoldView(this)
         
-        // Añadir todo al layout
         layout.addView(titulo)
-        layout.addView(lblPrenda)
         layout.addView(spinPrenda)
-        layout.addView(lblTalla)
-        layout.addView(spinTalla)
         layout.addView(inputPecho)
         layout.addView(inputLargo)
         layout.addView(inputManga)
         layout.addView(btnGenerar)
+        layout.addView(lblTela)
+        layout.addView(inputAnchoTela)
+        layout.addView(btnTrazo)
         
-        // El lienzo tiene una altura fija para poder hacer scroll
-        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1200)
+        // Tamaño del lienzo donde se dibuja
+        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2000)
         layout.addView(moldView, params)
 
         scroll.addView(layout)
