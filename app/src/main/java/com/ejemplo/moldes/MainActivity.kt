@@ -18,7 +18,7 @@ class MainActivity : AppCompatActivity() {
             val inputStream = contentResolver.openInputStream(uri)
             imagenCargada = android.graphics.BitmapFactory.decodeStream(inputStream)
             moldView.cargarImagenParaTrazar(imagenCargada!!)
-            Toast.makeText(this, "Toca la pantalla para trazar el borde", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Foto cargada. Dibuja el contorno con el dedo.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -28,15 +28,19 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 40, 40, 40)
+            setPadding(48, 48, 48, 48)
         }
 
         val titulo = TextView(this).apply {
-            text = "Moldes CAD Pro (v4.5)"
-            textSize = 24f
+            text = "CAD Textil Profesional"
+            textSize = 26f
             setPadding(0, 0, 0, 30)
+            setTextColor(android.graphics.Color.parseColor("#0f766e"))
         }
 
+        // --- SECCIÓN 1: MOLDES MATEMÁTICOS ---
+        val tituloMath = TextView(this).apply { text = "1. Generador de Moldes por Medidas"; textSize = 18f; setPadding(0,0,0,10) }
+        
         val spinPrenda = Spinner(this)
         spinPrenda.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, arrayOf("Polo / Camiseta", "Pantalón", "Short"))
 
@@ -44,13 +48,12 @@ class MainActivity : AppCompatActivity() {
         val tallasDisponibles = arrayOf("2 (Niño)", "4 (Niño)", "6 (Niño)", "8 (Niño)", "10 (Niño)", "12 (Niño)", "S (Adulto)", "M (Adulto)", "L (Adulto)", "XL (Adulto)")
         spinTalla.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, tallasDisponibles)
 
-        val inputPecho = EditText(this).apply { hint = "Pecho/Cadera (cm)"; setText("54") }
-        val inputLargo = EditText(this).apply { hint = "Largo total (cm)"; setText("38") }
+        val inputPecho = EditText(this).apply { hint = "Contorno Pecho (cm)"; setText("54") }
+        val inputLargo = EditText(this).apply { hint = "Largo Total (cm)"; setText("38") }
         val inputManga = EditText(this).apply { hint = "Largo Manga (cm)"; setText("11") }
-        val inputMargen = EditText(this).apply { hint = "Margen costura (cm)"; setText("1.0") }
-        
-        val inputAnchoTela = EditText(this).apply { hint = "Ancho de tela (cm)"; setText("80") } // Sugerido 80cm
+        val inputMargen = EditText(this).apply { hint = "Margen de costura (cm)"; setText("1.0") }
 
+        // Autocompletar tallas
         spinTalla.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
                 when (spinTalla.selectedItem.toString()) {
@@ -69,55 +72,58 @@ class MainActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        // --- NUEVOS BOTONES DE TRAZADO ---
+        val btnGenerarMath = Button(this).apply {
+            text = "Generar Moldes Matemáticos"
+            setBackgroundColor(android.graphics.Color.parseColor("#0f766e"))
+            setTextColor(android.graphics.Color.WHITE)
+            setOnClickListener {
+                moldView.dibujarPiezasMatematicas(
+                    tipo = spinPrenda.selectedItem.toString(),
+                    pecho = inputPecho.text.toString().toFloatOrNull() ?: 92f,
+                    largo = inputLargo.text.toString().toFloatOrNull() ?: 70f,
+                    manga = inputManga.text.toString().toFloatOrNull() ?: 21f,
+                    margen = inputMargen.text.toString().toFloatOrNull() ?: 1f
+                )
+            }
+        }
+
+        // --- SECCIÓN 2: ESCÁNER DE MOLDES ---
+        val tituloEscaner = TextView(this).apply { text = "\n2. Escáner de Moldes (Foto + Trazo)"; textSize = 18f; setPadding(0,30,0,10) }
+        
         val btnCargarFoto = Button(this).apply {
-            text = "📷 1. Cargar Foto y Trazar con el Dedo"
+            text = "📷 Cargar Foto de Molde"
             setOnClickListener { getContent.launch("image/*") }
         }
 
-        val inputMedidaReal = EditText(this).apply { hint = "¿Cuánto mide de ancho el molde en la vida real? (cm)"; setText("50") }
+        val inputAnchoReal = EditText(this).apply { hint = "Ancho del molde real (cm)"; setText("50") }
+        val inputLargoReal = EditText(this).apply { hint = "Largo del molde real (cm)"; setText("70") }
         
         val btnCalibrar = Button(this).apply {
-            text = "📏 2. Calibrar Escala Real"
+            text = "📏 Calibrar y Suavizar Trazo"
+            setBackgroundColor(android.graphics.Color.parseColor("#c0392b"))
+            setTextColor(android.graphics.Color.WHITE)
             setOnClickListener {
-                val medidaReal = inputMedidaReal.text.toString().toFloatOrNull() ?: 50f
-                moldView.calibrarEscala(medidaReal)
+                val anchoReal = inputAnchoReal.text.toString().toFloatOrNull() ?: 50f
+                val largoReal = inputLargoReal.text.toString().toFloatOrNull() ?: 70f
+                moldView.calibrarEscala2D(anchoReal, largoReal)
             }
         }
 
-        // --- BOTONES DE MOLDES MATEMÁTICOS Y NESTING ---
-        val btnGenerar = Button(this).apply {
-            text = "Generar Moldes (Modo Matemático)"
-            setOnClickListener {
-                moldView.dibujarPiezas(
-                    tipo = spinPrenda.selectedItem.toString(),
-                    pecho = inputPecho.text.toString().toFloatOrNull() ?: 92f,
-                    largo = inputLargo.text.toString().toFloatOrNull() ?: 70f,
-                    manga = inputManga.text.toString().toFloatOrNull() ?: 21f,
-                    margen = inputMargen.text.toString().toFloatOrNull() ?: 1f,
-                    modoTela = false
-                )
-            }
-        }
+        // --- SECCIÓN 3: TELA Y EXPORTACIÓN ---
+        val tituloTela = TextView(this).apply { text = "\n3. Trazo y Exportación"; textSize = 18f; setPadding(0,30,0,10) }
+        val inputAnchoTela = EditText(this).apply { hint = "Ancho de tela (cm)"; setText("150") }
 
         val btnTrazo = Button(this).apply {
-            text = "🧩 3. Acomodar Todo en Tela (Nesting)"
-            setPadding(0, 20, 0, 20)
+            text = "🧩 Acomodar Piezas en Tela (Nesting)"
+            setBackgroundColor(android.graphics.Color.parseColor("#0f766e"))
+            setTextColor(android.graphics.Color.WHITE)
             setOnClickListener {
-                moldView.dibujarPiezas(
-                    tipo = spinPrenda.selectedItem.toString(),
-                    pecho = inputPecho.text.toString().toFloatOrNull() ?: 92f,
-                    largo = inputLargo.text.toString().toFloatOrNull() ?: 70f,
-                    manga = inputManga.text.toString().toFloatOrNull() ?: 21f,
-                    margen = inputMargen.text.toString().toFloatOrNull() ?: 1f,
-                    modoTela = true,
-                    anchoTela = inputAnchoTela.text.toString().toFloatOrNull() ?: 80f
-                )
+                moldView.acomodarEnTela(inputAnchoTela.text.toString().toFloatOrNull() ?: 150f)
             }
         }
 
         val btnPdf = Button(this).apply {
-            text = "Exportar a PDF / Imprimir"
+            text = "🖨️ Exportar a PDF / Imprimir"
             setOnClickListener {
                 if (moldView.width > 0 && moldView.height > 0) {
                     val bitmap = Bitmap.createBitmap(moldView.width, moldView.height, Bitmap.Config.ARGB_8888)
@@ -125,7 +131,7 @@ class MainActivity : AppCompatActivity() {
                     moldView.draw(canvas)
                     val printHelper = PrintHelper(this@MainActivity)
                     printHelper.scaleMode = PrintHelper.SCALE_MODE_FIT
-                    printHelper.printBitmap("Molde_CAD", bitmap)
+                    printHelper.printBitmap("Molde_Profesional", bitmap)
                 }
             }
         }
@@ -133,22 +139,27 @@ class MainActivity : AppCompatActivity() {
         moldView = MoldView(this)
         
         layout.addView(titulo)
+        layout.addView(tituloMath)
         layout.addView(spinPrenda)
         layout.addView(spinTalla)
         layout.addView(inputPecho)
         layout.addView(inputLargo)
         layout.addView(inputManga)
-        layout.addView(btnGenerar)
-        layout.addView(TextView(this).apply { text = "--- MODO ESCÁNER (Trazar Foto) ---"; setPadding(0,30,0,0) })
+        layout.addView(inputMargen)
+        layout.addView(btnGenerarMath)
+        
+        layout.addView(tituloEscaner)
         layout.addView(btnCargarFoto)
-        layout.addView(inputMedidaReal)
+        layout.addView(inputAnchoReal)
+        layout.addView(inputLargoReal)
         layout.addView(btnCalibrar)
-        layout.addView(TextView(this).apply { text = "--- MODO TELA ---"; setPadding(0,30,0,0) })
+        
+        layout.addView(tituloTela)
         layout.addView(inputAnchoTela)
         layout.addView(btnTrazo)
         layout.addView(btnPdf)
         
-        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2500)
+        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2000)
         layout.addView(moldView, params)
 
         scroll.addView(layout)
