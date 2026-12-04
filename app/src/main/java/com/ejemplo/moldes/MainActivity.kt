@@ -16,9 +16,12 @@ class MainActivity : AppCompatActivity() {
     private val getContent = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             val inputStream = contentResolver.openInputStream(uri)
-            imagenCargada = android.graphics.BitmapFactory.decodeStream(inputStream)
-            moldView.cargarImagenParaTrazar(imagenCargada!!)
-            Toast.makeText(this, "Foto cargada. Dibuja el contorno con el dedo.", Toast.LENGTH_LONG).show()
+            val bitmap = android.graphics.BitmapFactory.decodeStream(inputStream)
+            if (bitmap != null) {
+                imagenCargada = bitmap
+                moldView.cargarImagenParaTrazar(bitmap)
+                Toast.makeText(this, "Foto cargada. Dibuja el contorno con el dedo.", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -53,7 +56,6 @@ class MainActivity : AppCompatActivity() {
         val inputManga = EditText(this).apply { hint = "Largo Manga (cm)"; setText("11") }
         val inputMargen = EditText(this).apply { hint = "Margen de costura (cm)"; setText("1.0") }
 
-        // Autocompletar tallas
         spinTalla.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
                 when (spinTalla.selectedItem.toString()) {
