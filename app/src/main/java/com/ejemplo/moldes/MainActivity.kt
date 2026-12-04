@@ -1,6 +1,7 @@
 package com.ejemplo.moldes
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.net.Uri
 import android.os.Bundle
@@ -20,17 +21,41 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inputPecho: EditText
     private lateinit var inputLargo: EditText
     private lateinit var inputManga: EditText
-    
-    private var imagenCargada: Bitmap? = null
 
+    // Cargador de fotos optimizado para evitar lag y falta de memoria
     private val getContent = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
-            val inputStream = contentResolver.openInputStream(uri)
-            val bitmap = android.graphics.BitmapFactory.decodeStream(inputStream)
-            if (bitmap != null) {
-                imagenCargada = bitmap
-                moldView.cargarImagenParaTrazar(bitmap)
-                Toast.makeText(this, "Foto cargada. Dibuja el contorno con el dedo.", Toast.LENGTH_LONG).show()
+            try {
+                val options = BitmapFactory.Options()
+                options.inJustDecodeBounds = true
+                contentResolver.openInputStream(uri)?.use {
+                    BitmapFactory.decodeStream(it, null, options)
+                }
+                
+                // Calculamos una escala para que la foto no supere los 1200px (suficiente para pantalla)
+                var inSampleSize = 1
+                val reqWidth = 1200
+                val reqHeight = 1200
+                if (options.outHeight > reqHeight || options.outWidth > reqWidth) {
+                    val halfHeight = options.outHeight / 2
+                    val halfWidth = options.outWidth / 2
+                    while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
+                        inSampleSize *= 2
+                    }
+                }
+                
+                options.inJustDecodeBounds = false
+                options.inSampleSize = inSampleSize
+                
+                val inputStream = contentResolver.openInputStream(uri)
+                val bitmap = BitmapFactory.decodeStream(inputStream, null, options)
+                
+                if (bitmap != null) {
+                    moldView.cargarImagenParaTrazar(bitmap)
+                    Toast.makeText(this, "Foto lista. Dibuja el contorno.", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(this, "Error al cargar imagen", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -103,7 +128,7 @@ class MainActivity : AppCompatActivity() {
 
         spinnerTallaBase = Spinner(this)
         spinnerTallaBase.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, todasLasTallas)
-        spinnerTallaBase.setSelection(3) // Talla 8 por defecto
+        spinnerTallaBase.setSelection(3)
 
         val layoutMedidas = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         inputPecho = EditText(this).apply { hint = "Pecho"; setText("66") }
@@ -125,7 +150,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val btnVerMoldes = Button(this).apply {
-            text = "Generar Moldes y Ver"
+            text = "Generar y Guardar Moldes"
             setBackgroundColor(android.graphics.Color.parseColor("#0f766e"))
             setTextColor(android.graphics.Color.WHITE)
             setOnClickListener {
@@ -143,7 +168,7 @@ class MainActivity : AppCompatActivity() {
                     manga = inputManga.text.toString().toFloatOrNull() ?: 14f,
                     tallas = tallas
                 )
-                Toast.makeText(this@MainActivity, "Ve a 'Trazo en Tela' para ver el resultado", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Moldes generados. Ve a la opción 3.", Toast.LENGTH_LONG).show()
             }
         }
 
@@ -151,11 +176,11 @@ class MainActivity : AppCompatActivity() {
         containerPrincipal.addView(btnVolver)
         containerPrincipal.addView(TextView(this).apply { text = "\nPrenda:" })
         containerPrincipal.addView(spinnerPrenda)
-        containerPrincipal.addView(TextView(this).apply { text = "\nTalla Base (Medidas actuales):" })
+        containerPrincipal.addView(TextView(this).apply { text = "\nTalla Base:" })
         containerPrincipal.addView(spinnerTallaBase)
         containerPrincipal.addView(TextView(this).apply { text = "\nMedidas Base (cm):" })
         containerPrincipal.addView(layoutMedidas)
-        containerPrincipal.addView(TextView(this).apply { text = "\nSelecciona tallas a escalar:" })
+        containerPrincipal.addView(TextView(this).apply { text = "\nTallas a escalar:" })
         containerPrincipal.addView(gridTallas)
         containerPrincipal.addView(btnVerMoldes)
     }
@@ -171,8 +196,8 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { getContent.launch("image/*") }
         }
 
-        val inputAnchoReal = EditText(this).apply { hint = "Ancho del molde real (cm)"; setText("50") }
-        val inputLargoReal = EditText(this).apply { hint = "Largo del molde real (cm)"; setText("70") }
+        val inputAnchoReal = EditText(this).apply { hint = "Ancho real (cm)"; setText("50") }
+        val inputLargoReal = EditText(this).apply { hint = "Largo real (cm)"; setText("70") }
         
         val btnCalibrar = Button(this).apply {
             text = "📏 Calibrar y Suavizar"
@@ -202,14 +227,13 @@ class MainActivity : AppCompatActivity() {
     private fun mostrarPantallaMoldes() {
         containerPrincipal.removeAllViews()
 
-        val titulo = TextView(this).apply { text = "3. Trazo en Tela y Exportación"; textSize = 22f; setTypeface(typeface, android.graphics.Typeface.BOLD) }
+        val titulo = TextView(this).apply { text = "3. Trazo en Tela"; textSize = 22f; setTypeface(typeface, android.graphics.Typeface.BOLD) }
         val btnVolver = Button(this).apply { text = "< Volver al Menú"; setOnClickListener { mostrarPantallaMenu() } }
 
-        val lblTela = TextView(this).apply { text = "\nAncho de Tela (cm):"; setPadding(0,20,0,10) }
-        val inputAnchoTela = EditText(this).apply { setText("150") }
+        val inputAnchoTela = EditText(this).apply { hint = "Ancho tela cm"; setText("150") }
         
         val btnTrazo = Button(this).apply {
-            text = "🧩 Acomodar Piezas en Tela"
+            text = "🧩 Acomodar en Tela"
             setBackgroundColor(android.graphics.Color.parseColor("#0f766e"))
             setTextColor(android.graphics.Color.WHITE)
             setOnClickListener {
@@ -235,7 +259,7 @@ class MainActivity : AppCompatActivity() {
 
         containerPrincipal.addView(titulo)
         containerPrincipal.addView(btnVolver)
-        containerPrincipal.addView(lblTela)
+        containerPrincipal.addView(TextView(this).apply { text = "\nAncho de Tela (cm):" })
         containerPrincipal.addView(inputAnchoTela)
         containerPrincipal.addView(btnTrazo)
         containerPrincipal.addView(btnPdf)
