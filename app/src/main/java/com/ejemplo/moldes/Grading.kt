@@ -23,10 +23,21 @@ object Grading {
             "pretina" -> {
                 if (w >= h) { sx = rc; sy = 1f } else { sx = 1f; sy = rc }
             }
-            "cuello", "puno" -> {
+            "cuello", "puno", "faja", "pie_cuello", "cuello_camisa" -> {
                 if (w >= h) { sx = rp; sy = 1f } else { sx = 1f; sy = rp }
             }
-            "bolsillo" -> {
+            "puno_pierna" -> {
+                if (w >= h) { sx = rc; sy = 1f } else { sx = 1f; sy = rc }
+            }
+            "tapeta" -> {
+                sx = 1f
+                sy = ra
+            }
+            "capucha", "canguro" -> {
+                sx = rp
+                sy = rp
+            }
+            "bolsillo", "bolsillo_nat", "bolsillo_cargo", "tapa_cargo" -> {
                 val g = 1f + (rp - 1f) * 0.6f
                 sx = g
                 sy = g

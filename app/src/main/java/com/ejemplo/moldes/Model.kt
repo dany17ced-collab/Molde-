@@ -80,6 +80,7 @@ class PhotoRef(val file: String, val kind: Int, val pieces: List<String>, val ti
 class Project(var name: String) {
     var baseSize = "8"
     var garment = ""
+    var tela = "jersey"
     var margen = 1f
     val sizeSet = mutableListOf<String>()
     val pieces = mutableListOf<Piece>()
@@ -123,6 +124,7 @@ object Store {
         o.put("name", pr.name)
         o.put("baseSize", pr.baseSize)
         o.put("garment", pr.garment)
+        o.put("tela", pr.tela)
         o.put("margen", pr.margen.toDouble())
         val ss = JSONArray()
         for (s in pr.sizeSet) ss.put(s)
@@ -175,6 +177,7 @@ object Store {
         val pr = Project(o.optString("name", "Proyecto"))
         pr.baseSize = o.optString("baseSize", "8")
         pr.garment = o.optString("garment", "")
+        pr.tela = o.optString("tela", "jersey")
         pr.margen = o.optDouble("margen", 1.0).toFloat()
         val ss = o.optJSONArray("sizeSet")
         if (ss != null && ss.length() > 0) {

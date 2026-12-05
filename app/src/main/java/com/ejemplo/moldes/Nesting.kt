@@ -79,12 +79,14 @@ object Nesting {
         return x
     }
 
-    fun run(items: List<NPiece>, widthCm: Float, gap: Float, rot180: Boolean, rot90: Boolean, folded: Boolean): NResult {
+    fun run(items: List<NPiece>, widthCm: Float, gap: Float, rot180: Boolean, rot90: Boolean, folded: Boolean,
+            order: List<String>? = null): NResult {
         val wCells = floor(widthCm / CELL).toInt()
         val occ = ArrayList<ArrayList<IntArray>>()
         val failed = ArrayList<String>()
         val placed = ArrayList<Placed>()
-        val sorted = items.sortedByDescending { Geo.area(it.poly) }
+        val sorted = if (order == null) items.sortedByDescending { Geo.area(it.poly) }
+        else items.sortedWith(compareBy<NPiece>({ order.indexOf(it.size) }, { -Geo.area(it.poly) }))
         var used = 0f
         var length = 0f
         for (item in sorted) {

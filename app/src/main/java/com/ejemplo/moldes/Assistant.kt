@@ -9,34 +9,58 @@ data class GType(val id: String, val nombre: String, val specs: List<Spec>, val 
 class Guess(val typeId: String?, val conf: Int, val why: String)
 
 object Catalog {
-    private val top = listOf(
+    private val polo = listOf(
         Spec("frente", "Delantero", 1, true), Spec("espalda", "Espalda", 1, true),
         Spec("manga", "Manga", 2, false), Spec("cuello", "Cuello (rib)", 1, false)
     )
-    private val pantsSpecs = listOf(
-        Spec("pant_del", "Pantalón delantero", 2, false), Spec("pant_tras", "Pantalón trasero", 2, false),
-        Spec("pretina", "Pretina", 1, false), Spec("bolsillo", "Bolsillo", 2, false, false)
+    private val poloMl = polo + Spec("puno", "Puño (rib)", 2, false, false)
+    private val canguro = listOf(
+        Spec("frente", "Delantero", 1, true), Spec("espalda", "Espalda", 1, true),
+        Spec("manga", "Manga", 2, false), Spec("capucha", "Capucha", 2, false),
+        Spec("canguro", "Bolsillo canguro", 1, false), Spec("puno", "Puño (rib)", 2, false),
+        Spec("faja", "Faja (rib)", 1, false)
     )
+    private val casaca = listOf(
+        Spec("frente", "Delantero (con cierre)", 2, false), Spec("espalda", "Espalda", 1, true),
+        Spec("manga", "Manga", 2, false), Spec("capucha", "Capucha", 2, false),
+        Spec("canguro", "Bolsillo canguro (mitad)", 2, false), Spec("puno", "Puño (rib)", 2, false),
+        Spec("faja", "Faja (rib)", 1, false)
+    )
+    private val camisaMc = listOf(
+        Spec("frente", "Delantero", 2, false), Spec("espalda", "Espalda", 1, true),
+        Spec("manga", "Manga", 2, false), Spec("cuello_camisa", "Cuello (tapa)", 2, false),
+        Spec("pie_cuello", "Pie de cuello", 2, false), Spec("tapeta", "Tapeta", 2, false),
+        Spec("bolsillo", "Bolsillo", 1, false, false)
+    )
+    private val camisa = camisaMc + Spec("puno", "Puño", 2, false)
+    private val pantsBase = listOf(
+        Spec("pant_del", "Pantalón delantero", 2, false), Spec("pant_tras", "Pantalón trasero", 2, false),
+        Spec("pretina", "Pretina", 1, false), Spec("bolsillo_nat", "Bolsillo natural (bolsa)", 4, false, false)
+    )
+    private val jogger = pantsBase + Spec("puno_pierna", "Puño de tobillo (rib)", 2, false)
+    private val cargoSpecs = pantsBase + listOf(
+        Spec("bolsillo_cargo", "Bolsillo cargo", 2, false), Spec("tapa_cargo", "Tapa de bolsillo cargo", 2, false)
+    )
+
     val types = listOf(
-        GType("polera", "Polera cuello redondo", top, true),
-        GType("polo_v", "Polo cuello V", top, true),
-        GType("polera_ml", "Polera manga larga", top, true),
-        GType("pijama", "Pijama (polo V + pantalón)", top + pantsSpecs, true),
-        GType("pantalon", "Pantalón con pretina", pantsSpecs, true),
-        GType("short", "Short", pantsSpecs, true),
+        GType("polera", "Polo / polera manga corta (jersey, pima)", polo, true),
+        GType("polo_v", "Polo cuello V", polo, true),
+        GType("polera_ml", "Polo / polera manga larga", poloMl, true),
+        GType("canguro", "Polera con canguro y capucha", canguro, true),
+        GType("casaca", "Casaca con canguro y cierre", casaca, true),
+        GType("camisa", "Camisa manga larga", camisa, true),
+        GType("camisa_mc", "Camisa manga corta", camisaMc, true),
+        GType("pantalon", "Pantalón con basta y bolsillos naturales", pantsBase, true),
+        GType("pantalon_puno", "Pantalón jogger con puño", jogger, true),
+        GType("pantalon_cargo", "Pantalón cargo", cargoSpecs, true),
+        GType("short", "Short (pima, jersey, french terry)", pantsBase, true),
+        GType("buzo", "Buzo (polera manga larga + jogger)", poloMl + jogger.filter { it.role != "bolsillo_nat" } +
+            Spec("bolsillo_nat", "Bolsillo natural (bolsa)", 4, false, false), true),
+        GType("pijama", "Pijama (polo V + pantalón)", polo + Spec("bolsillo", "Bolsillo", 2, false, false) + pantsBase, true),
         GType("falda", "Falda A", listOf(
             Spec("falda_del", "Falda delantera", 1, true), Spec("falda_tras", "Falda trasera", 1, true),
             Spec("pretina", "Pretina", 1, false)), true),
-        GType("camisa", "Camisa (solo guía de piezas)", listOf(
-            Spec("frente", "Delantero", 2, false), Spec("espalda", "Espalda", 1, true),
-            Spec("manga", "Manga", 2, false), Spec("cuello", "Cuello", 2, false),
-            Spec("pie_cuello", "Pie de cuello", 2, false), Spec("puno", "Puño", 2, false),
-            Spec("tapeta", "Tapeta", 2, false), Spec("bolsillo", "Bolsillo", 1, false, false)), false),
-        GType("buzo", "Polerón con capucha (solo guía)", listOf(
-            Spec("frente", "Delantero", 1, true), Spec("espalda", "Espalda", 1, true),
-            Spec("manga", "Manga", 2, false), Spec("capucha", "Capucha", 2, false),
-            Spec("puno", "Puño", 2, false), Spec("pretina", "Pretina / faja", 1, false)), false),
-        GType("vestido", "Vestido (solo guía)", listOf(
+        GType("vestido", "Vestido (solo guía de piezas)", listOf(
             Spec("frente", "Corpiño delantero", 1, true), Spec("espalda", "Corpiño espalda", 1, true),
             Spec("falda_del", "Falda delantera", 1, true), Spec("falda_tras", "Falda trasera", 1, true),
             Spec("manga", "Manga", 2, false, false)), false)
@@ -53,12 +77,15 @@ object Catalog {
     }
 
     val keywords = listOf(
+        "pie de cuello" to "pie_cuello", "piecuello" to "pie_cuello",
+        "canguro" to "canguro", "cargo" to "bolsillo_cargo", "tapa" to "tapa_cargo", "tapeta" to "tapeta",
+        "capucha" to "capucha", "hood" to "capucha", "faja" to "faja",
         "delant" to "frente", "frente" to "frente", "front" to "frente",
         "espald" to "espalda", "costas" to "espalda", "trasero" to "espalda", "back" to "espalda",
         "manga" to "manga", "sleeve" to "manga", "cuello" to "cuello", "collar" to "cuello", "rib" to "cuello",
         "bolsill" to "bolsillo", "pocket" to "bolsillo", "bolso" to "bolsillo",
-        "pretina" to "pretina", "cintur" to "pretina", "capucha" to "capucha", "hood" to "capucha",
-        "puño" to "puno", "puno" to "puno", "tapeta" to "tapeta"
+        "pretina" to "pretina", "cintur" to "pretina",
+        "puño" to "puno", "puno" to "puno"
     )
 }
 
@@ -136,9 +163,19 @@ object Assistant {
             if (p.role.startsWith("pant")) maxH = max(maxH, hh)
             if (p.role == "manga") sleeveH = max(sleeveH, hh)
         }
+        val hood = roles.contains("capucha")
+        val shirt = roles.contains("tapeta") || roles.contains("pie_cuello") || roles.contains("cuello_camisa")
+        val cuffLeg = roles.contains("puno_pierna")
+        val cargo = roles.contains("bolsillo_cargo")
         val id: String? = when {
-            pants && top -> "pijama"
-            pants -> if (maxH < 0.4f * base.alto) "short" else "pantalon"
+            shirt -> if (sleeveH > 0.22f * base.alto) "camisa" else "camisa_mc"
+            hood -> {
+                var two = false
+                for (p in ps) if (p.role == "frente" && p.qty >= 2) two = true
+                if (two) "casaca" else "canguro"
+            }
+            pants && top -> if (cuffLeg) "buzo" else "pijama"
+            pants -> if (cargo) "pantalon_cargo" else if (cuffLeg) "pantalon_puno" else if (maxH < 0.4f * base.alto) "short" else "pantalon"
             skirt -> "falda"
             top -> if (sleeveH > 0.22f * base.alto) "polera_ml" else "polera"
             else -> null
@@ -180,7 +217,7 @@ object Assistant {
         }
         val g = guess(project)
         val id = g.typeId
-        if (id == "pantalon" || id == "short") {
+        if (id == "pantalon" || id == "short" || id == "pantalon_puno" || id == "pantalon_cargo") {
             for (p in ps) {
                 if (p.role == "frente") p.role = "pant_del"
                 if (p.role == "espalda") p.role = "pant_tras"
