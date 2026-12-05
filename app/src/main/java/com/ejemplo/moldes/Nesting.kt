@@ -157,15 +157,6 @@ object Nesting {
             }
             val ors = ArrayList<Orient>()
             for (p in polys) ors.add(orient(p, gap))
-            var fits = false
-            for (o in ors) if (o.maxR + 1 <= wCells) fits = true
-            if (!fits && !lock) {
-                // no cabe a lo ancho: se permite girar 90° solo esta pieza (se avisa al usuario)
-                ors.add(orient(Geo.rot90(item.poly), gap))
-                flags.add(true)
-                ors.add(orient(Geo.rot270(item.poly), gap))
-                flags.add(true)
-            }
             val grp = if (order != null) max(0, order.indexOf(item.size)) else 0
             cands.add(Cand(item, ors, flags, Geo.area(item.poly), grp, lock))
         }

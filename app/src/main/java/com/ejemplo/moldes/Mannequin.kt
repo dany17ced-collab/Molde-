@@ -23,7 +23,7 @@ class Mesh {
 
 /** Maniquí paramétrico + prenda armada con las medidas reales de las piezas del patrón. */
 object Man {
-    private const val SEG = 18
+    private const val SEG = 24
     var note = ""
 
     private val SKIN = Color.parseColor("#E3D5C5")
@@ -51,12 +51,14 @@ object Man {
         val h = b.alto
         val kid = if (b.adulto) 0f else 1f
         val headH = h * (0.135f + 0.035f * kid)
-        val shoulder = h * (0.82f - 0.02f * kid)
-        val chest = shoulder - 0.12f * h
+        val chin = h - headH
+        val neckBase = chin - 0.035f * h
+        val shoulder = neckBase - 0.02f * h
+        val chest = shoulder - (0.12f - 0.01f * kid) * h
         val waist = chest - 0.09f * h
         val hip = waist - 0.10f * h
-        val crotch = hip - 0.05f * h
-        return Lv(shoulder, chest, waist, hip, crotch, h * (0.84f - 0.015f * kid), h - headH, headH)
+        val crotch = hip - (0.05f - 0.005f * kid) * h
+        return Lv(shoulder, chest, waist, hip, crotch, neckBase, chin, headH)
     }
 
     private fun tube(m: Mesh, rings: List<RS>, color: Int, capBottom: Boolean, capTop: Boolean) {
@@ -96,8 +98,9 @@ object Man {
         torso.add(ring(0f, lv.chest, b.pecho, 0.72f))
         torso.add(ring(0f, (lv.chest + lv.shoulder) / 2f, b.pecho * 0.96f, 0.70f))
         val cb = ab(b.pecho, 0.72f)
-        torso.add(RS(0f, lv.shoulder, hombro / 2f, cb[1] * 0.85f))
         val nk = ab(cuelloC, 1f)
+        torso.add(RS(0f, lv.shoulder - 0.012f * b.alto, hombro / 2f * 0.93f, cb[1] * 0.82f))
+        torso.add(RS(0f, lv.shoulder + 0.5f * (lv.neckBase - lv.shoulder), hombro / 2f * 0.55f + nk[0] * 0.45f, cb[1] * 0.55f))
         torso.add(RS(0f, lv.neckBase, nk[0], nk[1]))
         tube(m, torso, SKIN, true, true)
         tube(m, listOf(RS(0f, lv.neckBase, nk[0], nk[1]), RS(0f, lv.chin, nk[0] * 0.95f, nk[1] * 0.95f)), SKIN, false, false)
@@ -116,28 +119,58 @@ object Man {
             val legs = ArrayList<RS>()
             legs.add(ring(s * legX, lv.hip - 0.01f * h, thigh * 0.98f, 1f))
             legs.add(ring(s * legX, lv.crotch, thigh, 1f))
-            legs.add(ring(s * legX, 0.27f * h, thigh * 0.66f, 1f))
-            legs.add(ring(s * legX, 0.17f * h, thigh * 0.58f, 1f))
-            legs.add(ring(s * legX, 0.045f * h, thigh * 0.38f, 1f))
-            legs.add(ring(s * legX, 0f, thigh * 0.40f, 1f))
+            legs.add(ring(s * legX, 0.27f * h, thigh * 0.70f, 1f))
+            legs.add(ring(s * legX, 0.17f * h, thigh * 0.62f, 1f))
+            legs.add(ring(s * legX, 0.045f * h, thigh * 0.46f, 1f))
+            legs.add(ring(s * legX, 0f, thigh * 0.48f, 1f))
             tube(m, legs, SKIN, true, false)
         }
-        val ang = 10f * Geo.PIF / 180f
+        val ang = 8f * Geo.PIF / 180f
         val armL = 0.33f * h
         for (s in floatArrayOf(-1f, 1f)) {
-            val x0 = s * (hombro / 2f - 1.5f)
-            val y0 = lv.shoulder - 3f
+            val x0 = armX(b, s)
+            val y0 = lv.shoulder - 1.5f
             val dx = s * sin(ang)
             val dy = -cos(ang)
             val arms = ArrayList<RS>()
             val ts = floatArrayOf(0f, 0.12f, 0.45f, 0.5f, 0.9f, 1f)
-            val cs = floatArrayOf(0.33f, 0.33f, 0.27f, 0.26f, 0.17f, 0.16f)
+            val cs = floatArrayOf(0.36f, 0.36f, 0.29f, 0.28f, 0.19f, 0.18f)
             for (i in ts.indices) {
                 arms.add(ring(x0 + dx * ts[i] * armL, y0 + dy * ts[i] * armL, b.pecho * cs[i], 1f))
             }
             tube(m, arms, SKIN, false, true)
         }
         return m
+    }
+
+    private fun armX(b: Body, s: Float): Float {
+        val hombro = b.m("hombro", 0.325f * b.pecho + 9.5f)
+        return s * (hombro / 2f - b.pecho * 0.36f / 6.28f * 0.9f)
+    }
+
+    /** Circunferencia aproximada del cuerpo (tronco) a la altura y. */
+    private fun torsoC(b: Body, lv: Lv, y: Float): Float {
+        if (y >= lv.chest) return b.pecho
+        if (y >= lv.waist) return b.cintura + (b.pecho - b.cintura) * (y - lv.waist) / (lv.chest - lv.waist)
+        if (y >= lv.hip) return b.cadera + (b.cintura - b.cadera) * (y - lv.hip) / (lv.waist - lv.hip)
+        val t = max(0f, (y - lv.crotch) / (lv.hip - lv.crotch))
+        return b.cadera * 0.9f + b.cadera * 0.1f * t
+    }
+
+    /** Circunferencia de una pierna del cuerpo a la altura y. */
+    private fun legC(b: Body, y: Float): Float {
+        val h = b.alto
+        val thigh = b.cadera * 0.58f
+        val ys = floatArrayOf(levels(b).crotch, 0.27f * h, 0.17f * h, 0.045f * h, 0f)
+        val cs = floatArrayOf(1f, 0.70f, 0.62f, 0.46f, 0.48f)
+        if (y >= ys[0]) return thigh
+        for (i in 0 until ys.size - 1) {
+            if (y <= ys[i] && y >= ys[i + 1]) {
+                val t = (ys[i] - y) / max(0.01f, ys[i] - ys[i + 1])
+                return thigh * (cs[i] + (cs[i + 1] - cs[i]) * t)
+            }
+        }
+        return thigh * 0.48f
     }
 
     private fun span(p: List<Pt>, f: Float): Float {
@@ -166,13 +199,13 @@ object Man {
             val bb = Geo.bounds(pts)
             val w = bb[2] - bb[0]
             val len = bb[3] - bb[1]
-            val circ = if (fr.fold || fr.qty >= 2) 4f * w else 2f * w
+            val circ = max(if (fr.fold || fr.qty >= 2) 4f * w else 2f * w, b.pecho + 3f)
             val hemY = max(0.15f * b.alto, lv.neckBase - len)
             val hemCirc = if (piece("faja") != null) circ * 0.88f else circ
             val rings = ArrayList<RS>()
-            rings.add(ring(0f, hemY, hemCirc, 0.74f))
-            val lvls = floatArrayOf(lv.waist, lv.chest, (lv.chest + lv.shoulder) / 2f)
-            for (y in lvls) if (y > hemY + 0.5f) rings.add(ring(0f, y, circ, 0.74f))
+            rings.add(ring(0f, hemY, max(hemCirc, torsoC(b, lv, hemY) + 3f), 0.74f))
+            val lvls = floatArrayOf(lv.hip, lv.waist, lv.chest, (lv.chest + lv.shoulder) / 2f)
+            for (y in lvls) if (y > hemY + 0.5f) rings.add(ring(0f, y, max(circ, torsoC(b, lv, y) + 3f), 0.74f))
             val sb = ab(circ * 0.95f, 0.74f)[1]
             rings.add(RS(0f, lv.shoulder + 0.3f, hombro / 2f + 0.9f, sb + 0.8f))
             val nr = ab(cuelloC * 1.08f, 1f)
@@ -188,10 +221,10 @@ object Man {
                 val bic = 2f * (mb[2] - mb[0])
                 val n = mp.size
                 val wr = 2f * Geo.dist(mp[n - 1], mp[n - 2])
-                val ang = 10f * Geo.PIF / 180f
+                val ang = 8f * Geo.PIF / 180f
                 for (s in floatArrayOf(-1f, 1f)) {
-                    val x0 = s * (hombro / 2f - 1.5f)
-                    val y0 = lv.shoulder - 3f
+                    val x0 = armX(b, s)
+                    val y0 = lv.shoulder - 1.5f
                     val dx = s * sin(ang)
                     val dy = -cos(ang)
                     val sl = ArrayList<RS>()
@@ -224,16 +257,17 @@ object Man {
             val hemY = max(0.5f, topY - h)
             val col = if (fr != null) PANTS else PANTS
             val up = ArrayList<RS>()
-            up.add(ring(0f, lv.crotch + 0.5f, hipC * 0.97f, 0.78f))
-            up.add(ring(0f, lv.hip, hipC, 0.78f))
-            up.add(ring(0f, topY, max(waistC, 1f), 0.76f))
+            up.add(ring(0f, lv.crotch + 0.5f, max(hipC * 0.97f, b.cadera * 0.9f + 3.5f), 0.78f))
+            up.add(ring(0f, lv.hip, max(hipC, b.cadera + 3f), 0.78f))
+            up.add(ring(0f, topY, max(waistC, torsoC(b, lv, topY) + 3f), 0.76f))
             tube(m, up, col, false, false)
             val legX = ab(b.cadera, 0.78f)[0] * 0.52f
             for (s in floatArrayOf(-1f, 1f)) {
                 val lg = ArrayList<RS>()
-                lg.add(ring(s * legX, hemY, hemC, 1f))
-                lg.add(ring(s * legX, (hemY + lv.crotch) / 2f, (hemC + crotchC) / 2f, 1f))
-                lg.add(ring(s * legX, lv.crotch, crotchC, 1f))
+                val midY = (hemY + lv.crotch) / 2f
+                lg.add(ring(s * legX, hemY, max(hemC, legC(b, hemY) + 2.5f), 1f))
+                lg.add(ring(s * legX, midY, max((hemC + crotchC) / 2f, legC(b, midY) + 3f), 1f))
+                lg.add(ring(s * legX, lv.crotch, max(crotchC, legC(b, lv.crotch) + 3.5f), 1f))
                 tube(m, lg, col, false, false)
             }
             notes.add("cadera " + n0(hipC) + " cm, largo pantalón " + n0(h) + " cm")
@@ -246,9 +280,9 @@ object Man {
                 val topY = lv.waist + 1.5f
                 val hemY = max(0.5f, topY - h)
                 val sk = ArrayList<RS>()
-                sk.add(ring(0f, hemY, 4f * span(p, 0.985f), 0.78f))
-                if (lv.hip > hemY + 0.5f) sk.add(ring(0f, lv.hip, 4f * span(p, 0.41f), 0.78f))
-                sk.add(ring(0f, topY, max(1f, 4f * span(p, 0.03f)), 0.76f))
+                sk.add(ring(0f, hemY, max(4f * span(p, 0.985f), b.cadera + 3f), 0.78f))
+                if (lv.hip > hemY + 0.5f) sk.add(ring(0f, lv.hip, max(4f * span(p, 0.41f), b.cadera + 3f), 0.78f))
+                sk.add(ring(0f, topY, max(4f * span(p, 0.03f), torsoC(b, lv, topY) + 3f), 0.76f))
                 tube(m, sk, SKIRT, false, false)
                 notes.add("largo falda " + n0(h) + " cm")
             }
@@ -337,7 +371,9 @@ class ManView(ctx: Context) : View(ctx) {
         val z1 = -x * syw + z * cyw
         val y2 = yy * cp - z1 * sp
         val z2 = yy * sp + z1 * cp
-        return floatArrayOf(ox + x1 * sc, oy - y2 * sc, x1, y2, z2)
+        val cam = heightCm * 3.5f
+        val pf = cam / (cam - z2)
+        return floatArrayOf(ox + x1 * sc * pf, oy - y2 * sc * pf, x1, y2, z2)
     }
 
     override fun onDraw(c: Canvas) {
@@ -370,7 +406,10 @@ class ManView(ctx: Context) : View(ctx) {
             depth[f] = s / faces[f].size
         }
         val order = (0 until nf).sortedBy { depth[it] }
-        line.strokeWidth = 0.7f * dens
+        val sh0 = project(0f, 0f, 0f, cyw, syw, cp, sp, sc, ox, oy)
+        fill.color = Color.argb(40, 0, 0, 0)
+        c.drawOval(sh0[0] - heightCm * 0.22f * sc, sh0[1] - heightCm * 0.04f * sc, sh0[0] + heightCm * 0.22f * sc, sh0[1] + heightCm * 0.04f * sc, fill)
+        line.strokeWidth = 0.6f * dens
         for (f in order) {
             if (fgrp[f] == 1 && !showGarment) continue
             val fi = faces[f]
@@ -405,7 +444,7 @@ class ManView(ctx: Context) : View(ctx) {
             path.close()
             fill.color = if (wire) Color.parseColor("#F4F6F8") else Color.rgb(r, g, bl)
             c.drawPath(path, fill)
-            line.color = if (wire) Color.rgb(Color.red(base), Color.green(base), Color.blue(base)) else Color.argb(90, 0, 0, 0)
+            line.color = if (wire) Color.rgb(Color.red(base), Color.green(base), Color.blue(base)) else Color.argb(45, 0, 0, 0)
             c.drawPath(path, line)
         }
         // regla de estatura

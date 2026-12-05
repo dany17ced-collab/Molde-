@@ -37,6 +37,7 @@ class Txt(val x: Float, val y: Float, val s: String, val color: Int)
 class CadView(ctx: Context) : View(ctx) {
     var items: List<Item> = emptyList()
     var texts: List<Txt> = emptyList()
+    var legend: List<Pair<String, Int>> = emptyList()
     var tool: Tool = Tool.PAN
         set(v) {
             field = v
@@ -167,6 +168,25 @@ class CadView(ctx: Context) : View(ctx) {
             pText.color = Color.parseColor("#D32F2F")
             val d = Geo.dist(a, b)
             c.drawText(String.format("%.1f cm", d), (sx(a.x) + sx(b.x)) / 2f + 6f * dens, (sy(a.y) + sy(b.y)) / 2f, pText)
+        }
+        if (legend.isNotEmpty()) {
+            pText.textSize = 12f * dens
+            pText.textAlign = Paint.Align.LEFT
+            var lx0 = 8f * dens
+            var ly0 = 22f * dens
+            for ((ls, lc) in legend) {
+                val lw = pText.measureText(ls) + 20f * dens
+                if (lx0 + lw > width) {
+                    lx0 = 8f * dens
+                    ly0 += 20f * dens
+                }
+                pFill.color = lc
+                pFill.alpha = 255
+                c.drawRect(lx0, ly0 - 10f * dens, lx0 + 10f * dens, ly0, pFill)
+                pText.color = Color.parseColor("#263238")
+                c.drawText(ls, lx0 + 14f * dens, ly0, pText)
+                lx0 += lw + 6f * dens
+            }
         }
         val sa = splitA
         val sb = splitB

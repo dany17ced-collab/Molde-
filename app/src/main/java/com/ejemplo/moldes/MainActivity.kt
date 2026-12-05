@@ -55,6 +55,8 @@ class MainActivity : AppCompatActivity() {
     private var showAll = true
     private var detail = true
     private var view3d = false
+    private var step = 0
+    private var pickType = ""
     private var manGarment = true
     private var manWire = false
     private var needFit = true
@@ -84,6 +86,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var panelScroll: ScrollView
     private lateinit var panel: LinearLayout
     private lateinit var cotaScroll: ScrollView
+    private lateinit var stepBar: LinearLayout
+    private lateinit var stepLabel: TextView
     private lateinit var cotaText: TextView
 
     private val savePdf = registerForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { u -> writeTo(u) }
@@ -268,6 +272,39 @@ class MainActivity : AppCompatActivity() {
         content.addView(info, ilp)
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
 
+        stepBar = LinearLayout(this)
+        stepBar.orientation = LinearLayout.HORIZONTAL
+        stepBar.gravity = Gravity.CENTER_VERTICAL
+        stepBar.setBackgroundColor(Color.parseColor("#E3F2FD"))
+        stepBar.visibility = View.GONE
+        val prev = Button(this)
+        prev.text = "◀"
+        prev.setOnClickListener {
+            if (step > 0) {
+                step--
+                needFit = true
+                refresh()
+            }
+        }
+        stepLabel = TextView(this)
+        stepLabel.gravity = Gravity.CENTER
+        stepLabel.textSize = 14f
+        stepLabel.setTypeface(stepLabel.typeface, Typeface.BOLD)
+        stepLabel.setTextColor(Color.parseColor("#0D47A1"))
+        val nxt = Button(this)
+        nxt.text = "▶"
+        nxt.setOnClickListener {
+            if (step < 6) {
+                step++
+                needFit = true
+                refresh()
+            }
+        }
+        stepBar.addView(prev, LinearLayout.LayoutParams(dp(60), dp(44)))
+        stepBar.addView(stepLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        stepBar.addView(nxt, LinearLayout.LayoutParams(dp(60), dp(44)))
+        root.addView(stepBar)
+
         cotaText = TextView(this)
         cotaText.textSize = 14f
         cotaText.typeface = Typeface.MONOSPACE
@@ -288,7 +325,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(root)
 
         cad.onTap = { tag ->
-            if (tab == 0 || tab == 1) {
+            if ((tab == 0 && !detail) || tab == 1) {
                 selPiece = tag
                 refresh()
             }
@@ -300,7 +337,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- refresco de pantalla
     private fun refresh() {
-        titleView.text = "📐 " + project.name + " ▾  · v4"
+        titleView.text = "📐 " + project.name + " ▾  · v5"
         for (i in tabViews.indices) {
             val t = tabViews[i]
             t.setTextColor(if (i == tab) Color.WHITE else Color.parseColor("#9FD3CD"))
@@ -310,13 +347,16 @@ class MainActivity : AppCompatActivity() {
         val showPanel = tab == 3 || (tab == 0 && project.pieces.isEmpty())
         val canvasTab = !showPanel
         val show3d = tab == 0 && view3d && project.pieces.isNotEmpty()
-        cotaScroll.visibility = if (tab == 0 && detail && !view3d && project.pieces.isNotEmpty()) View.VISIBLE else View.GONE
+        val showFicha = tab == 0 && detail && !view3d && project.pieces.isNotEmpty()
+        cotaScroll.visibility = if (showFicha) View.VISIBLE else View.GONE
+        stepBar.visibility = if (showFicha) View.VISIBLE else View.GONE
         cad.visibility = if (canvasTab && !show3d) View.VISIBLE else View.GONE
         man.visibility = if (show3d) View.VISIBLE else View.GONE
         panelScroll.visibility = if (canvasTab) View.GONE else View.VISIBLE
         info.visibility = if (canvasTab) View.VISIBLE else View.GONE
         sizeScroll.visibility = if (tab == 0 || tab == 1) View.VISIBLE else View.GONE
         toolScroll.visibility = if (tab == 3) View.GONE else View.VISIBLE
+        cad.legend = emptyList()
         updateSizeBar()
         updateToolbar()
         when (tab) {
@@ -551,86 +591,302 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Cancelar", null).show()
     }
 
+    private val stepNames = listOf(
+        "Todas las medidas", "Paso 1 · rectángulo base", "Paso 2 · líneas guía",
+        "Paso 3 · puntos clave", "Paso 4 · líneas rectas", "Paso 5 · curvas", "PATRÓN TERMINADO"
+    )
+
+    private fun dot(p: Pt): List<Pt> {
+        val r = ArrayList<Pt>()
+        for (i in 0 until 8) {
+            val a = 2.0 * Math.PI * i / 8.0
+            r.add(Pt(p.x + 0.35f * Math.cos(a).toFloat(), p.y + 0.35f * Math.sin(a).toFloat()))
+        }
+        return r
+    }
+
+    /** Niveles distintos para las líneas guía (máx. 4), lejos de los bordes y entre sí. */
+    private fun guideLevels(vals: List<Float>, lo: Float, hi: Float): List<Float> {
+        val out = ArrayList<Float>()
+        for (v in vals.sorted()) {
+            if (v - lo < 1f || hi - v < 1f) continue
+            if (out.isNotEmpty() && v - out[out.size - 1] < 1.5f) continue
+            if (out.size < 4) out.add(v)
+        }
+        return out
+    }
+
+    /** Ficha estilo Patrondis: medidas, 5 pasos de trazo y patrón terminado. */
     private fun sceneFicha() {
         val list = project.pieces
         if (selPiece !in list.indices) selPiece = 0
         val p = list[selPiece]
         val pts = project.pts(p, curSize)
+        val n = pts.size
+        val b = Geo.bounds(pts)
+        val w = b[2] - b[0]
+        val h = b[3] - b[1]
+        val red = Color.parseColor("#C62828")
+        val blue = Color.parseColor("#1565C0")
+        val orangeC = Color.parseColor("#EF6C00")
         val items = ArrayList<Item>()
         val texts = ArrayList<Txt>()
-        if (!p.incluyeMargen && project.margen > 0f) items.add(Item(cutPoly(p, pts, false), GRAY, dashed = true))
-        items.add(Item(pts, TEAL, fill = true, tag = selPiece, grain = true, thick = true))
-        val b = Geo.bounds(pts)
+        val isLong = BooleanArray(n)
+        for (i in 0 until n) isLong[i] = Geo.dist(pts[i], pts[(i + 1) % n]) >= 3f
+        val keys = ArrayList<Int>()
+        for (i in 0 until n) if (isLong[i] || isLong[(i + n - 1) % n]) keys.add(i)
+        val rectPts = Geo.translate(Geo.rect(w, h), b[0], b[1])
         val cx = (b[0] + b[2]) / 2f
         val cy = (b[1] + b[3]) / 2f
-        var letter = 'a'
-        for (i in pts.indices) {
-            val a = pts[i]
-            val c = pts[(i + 1) % pts.size]
-            if (Geo.dist(a, c) >= 3f && letter <= 'z') {
-                val mx = (a.x + c.x) / 2f
-                val my = (a.y + c.y) / 2f
-                var dx = mx - cx
-                var dy = my - cy
-                val l = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
-                if (l > 0.01f) {
-                    dx /= l
-                    dy /= l
+        val st = if (step in 0..6) step else 0
+        val sb = StringBuilder()
+        sb.append(stepNames[st].uppercase()).append(" · ").append(p.name.uppercase()).append(" · talla ").append(curSize).append("\n")
+
+        fun addLetters() {
+            var letter = 'a'
+            for (i in 0 until n) {
+                if (isLong[i] && letter <= 'z') {
+                    val a = pts[i]
+                    val c2 = pts[(i + 1) % n]
+                    val mx = (a.x + c2.x) / 2f
+                    val my = (a.y + c2.y) / 2f
+                    var dx = mx - cx
+                    var dy = my - cy
+                    val l = Math.sqrt((dx * dx + dy * dy).toDouble()).toFloat()
+                    if (l > 0.01f) {
+                        dx /= l
+                        dy /= l
+                    }
+                    texts.add(Txt(mx + dx * 1.6f - 0.7f, my + dy * 1.6f + 0.7f, letter.toString(), red))
+                    letter++
                 }
-                texts.add(Txt(mx + dx * 1.6f - 0.7f, my + dy * 1.6f + 0.7f, letter.toString(), Color.parseColor("#C62828")))
-                letter++
+            }
+        }
+
+        fun tableLetters() {
+            var k2 = 0
+            for ((k, v) in Drafting.cotas(pts)) {
+                if (k.length == 1) {
+                    sb.append(k).append(" = ").append(f1(v)).append(" cm")
+                    k2++
+                    sb.append(if (k2 % 3 == 0) "\n" else "   ")
+                }
+            }
+        }
+
+        val ys = guideLevels(keys.map { pts[it].y }, b[1], b[3])
+        val xs = guideLevels(keys.map { pts[it].x }, b[0], b[2])
+
+        when (st) {
+            1 -> {
+                items.add(Item(rectPts, blue, dashed = true))
+                texts.add(Txt(cx - 0.7f, b[1] - 1.8f, "a", red))
+                texts.add(Txt(b[2] + 1.5f, cy + 0.7f, "b", red))
+                sb.append("a = ").append(f1(w)).append(" cm (ancho)\n")
+                sb.append("b = ").append(f1(h)).append(" cm (alto)\n")
+                sb.append("Dibuja un rectángulo de a × b: es la base de todo el molde.")
+            }
+            2, 3 -> {
+                items.add(Item(rectPts, blue, dashed = true))
+                var letter = 'c'
+                for (y in ys) {
+                    items.add(Item(listOf(Pt(b[0] - 1.5f, y), Pt(b[2] + 1.5f, y)), blue, dashed = true, closed = false))
+                    if (st == 2) {
+                        texts.add(Txt(b[0] - 3.5f, y + 0.7f, letter.toString(), red))
+                        sb.append(letter).append(" = ").append(f1(y - b[1])).append(" cm medido desde arriba\n")
+                        letter++
+                    }
+                }
+                for (x in xs) {
+                    items.add(Item(listOf(Pt(x, b[1] - 1.5f), Pt(x, b[3] + 1.5f)), blue, dashed = true, closed = false))
+                    if (st == 2) {
+                        texts.add(Txt(x - 0.4f, b[1] - 2.4f, letter.toString(), red))
+                        sb.append(letter).append(" = ").append(f1(x - b[0])).append(" cm medido desde la izquierda\n")
+                        letter++
+                    }
+                }
+                if (st == 2 && ys.isEmpty() && xs.isEmpty()) sb.append("Esta pieza no necesita líneas guía.")
+                if (st == 3) {
+                    for (idx in keys.indices) {
+                        val q = pts[keys[idx]]
+                        items.add(Item(dot(q), red, fill = true))
+                        texts.add(Txt(q.x + 0.6f, q.y - 0.6f, (idx + 1).toString(), blue))
+                        if (idx < 10) {
+                            sb.append(idx + 1).append(": ").append(f1(q.x - b[0])).append(" cm desde la izquierda, ")
+                                .append(f1(q.y - b[1])).append(" cm desde arriba\n")
+                        }
+                    }
+                    if (keys.size > 10) sb.append("… y ").append(keys.size - 10).append(" puntos más.")
+                }
+            }
+            4, 5 -> {
+                for (i in 0 until n) {
+                    if (isLong[i]) items.add(Item(listOf(pts[i], pts[(i + 1) % n]), TEAL, closed = false, thick = true))
+                }
+                if (st == 4) {
+                    addLetters()
+                    tableLetters()
+                } else {
+                    var start = -1
+                    for (i in 0 until n) if (isLong[i]) {
+                        start = i
+                        break
+                    }
+                    var cn = 0
+                    fun flush(r: List<Pt>) {
+                        cn++
+                        items.add(Item(r, orangeC, closed = false, thick = true))
+                        val m = r[r.size / 2]
+                        texts.add(Txt(m.x + 0.8f, m.y, "c" + cn, orangeC))
+                        sb.append("curva ").append(cn).append(" = ").append(f1(Geo.length(r, false))).append(" cm\n")
+                    }
+                    if (start < 0) {
+                        flush(pts + pts[0])
+                    } else {
+                        var run = ArrayList<Pt>()
+                        for (k in 1..n) {
+                            val j = (start + k) % n
+                            if (!isLong[j]) {
+                                if (run.isEmpty()) run.add(pts[j])
+                                run.add(pts[(j + 1) % n])
+                            } else if (run.isNotEmpty()) {
+                                flush(run)
+                                run = ArrayList()
+                            }
+                        }
+                    }
+                    if (cn == 0) sb.append("Esta pieza no tiene curvas: solo líneas rectas.")
+                    else sb.append("Traza cada curva con suavidad uniendo los puntos.")
+                }
+            }
+            6 -> {
+                val cutOn = !p.incluyeMargen && project.margen > 0f
+                if (cutOn) items.add(Item(cutPoly(p, pts, false), GRAY, dashed = true))
+                items.add(Item(pts, TEAL, fill = true, tag = selPiece, grain = true, thick = true))
+                sb.append("1) Corta por la línea exterior")
+                sb.append(if (cutOn) " (la punteada: incluye " + f1(project.margen) + " cm de margen).\n" else ".\n")
+                sb.append("2) Corta ×").append(p.qty)
+                sb.append(if (p.fold) ", con el borde izquierdo en el doblez de la tela.\n" else ".\n")
+                sb.append("3) La flecha es el hilo: va paralela al orillo de la tela.\n")
+                sb.append("4) Tela: ").append(Telas.get(project.tela).nombre).append(".")
+            }
+            else -> {
+                if (!p.incluyeMargen && project.margen > 0f) items.add(Item(cutPoly(p, pts, false), GRAY, dashed = true))
+                items.add(Item(pts, TEAL, fill = true, tag = selPiece, grain = true, thick = true))
+                addLetters()
+                for ((k, v) in Drafting.cotas(pts)) {
+                    if (k.length > 1) sb.append(k).append(": ").append(f1(v)).append("\n")
+                }
+                tableLetters()
             }
         }
         if (cad.tool != Tool.PAN) cad.tool = Tool.PAN
         cad.selectedTag = selPiece
         cad.items = items
         cad.texts = texts
+        stepLabel.text = stepNames[st] + (if (st in 1..5) "  (" + st + "/6)" else "")
         info.text = p.name + " · talla " + curSize + " · cortar ×" + p.qty + (if (p.fold) " · al doblez" else "")
-        val rows = Drafting.cotas(pts)
-        val sb = StringBuilder()
-        sb.append("MEDIDAS · ").append(p.name.uppercase()).append(" · talla ").append(curSize).append("\n")
-        for ((k, v) in rows) {
-            if (k.length > 1) sb.append(k).append(": ").append(f1(v)).append("\n")
-        }
-        var n = 0
-        for ((k, v) in rows) {
-            if (k.length == 1) {
-                sb.append(k).append(" = ").append(f1(v)).append(" cm")
-                n++
-                sb.append(if (n % 3 == 0) "\n" else "   ")
-            }
-        }
         cotaText.text = sb.toString()
         cotaScroll.scrollTo(0, 0)
     }
 
-    /** Pantalla inicial como en el video: medidas numeradas y botón CREAR PATRÓN. */
+    private fun emoji(id: String): String {
+        return when (id) {
+            "polera", "polo_v", "polera_ml" -> "👕"
+            "canguro", "casaca" -> "🧥"
+            "camisa", "camisa_mc" -> "👔"
+            "pantalon", "pantalon_puno", "pantalon_cargo" -> "👖"
+            "short" -> "🩳"
+            "falda" -> "👗"
+            "buzo" -> "🏃"
+            "pijama" -> "😴"
+            else -> "🧵"
+        }
+    }
+
+    /** Medidas que se piden según la prenda (como en Patrondis). */
+    private fun medidasPara(typeId: String): List<String> {
+        return when (typeId) {
+            "polera", "polo_v", "camisa_mc" -> listOf("alto", "pecho", "hombro", "largo", "mangaC")
+            "polera_ml", "canguro", "casaca", "camisa" -> listOf("alto", "pecho", "hombro", "largo", "mangaL")
+            "pantalon", "pantalon_puno", "pantalon_cargo" -> listOf("alto", "cintura", "cadera", "tiro", "pantalon")
+            "short" -> listOf("alto", "cintura", "cadera", "tiro")
+            "falda" -> listOf("alto", "cintura", "cadera")
+            else -> Drafting.medidaNombres.keys.toList()
+        }
+    }
+
+    /** Inicio como Patrondis: 1) elegir prenda, 2) medidas, 3) CREAR PATRÓN. */
     private fun buildMeasuresPanel() {
         panel.removeAllViews()
-        val gt = generableTypes()
+        if (pickType.isEmpty()) {
+            addText("Patrones", 24f, true)
+            addText("Elige la prenda que vas a trazar", 14f)
+            val groups = listOf(
+                Pair("Superiores", listOf("polera", "polo_v", "polera_ml", "camisa", "camisa_mc", "canguro", "casaca")),
+                Pair("Inferiores", listOf("pantalon", "pantalon_puno", "pantalon_cargo", "short", "falda")),
+                Pair("Conjuntos", listOf("buzo", "pijama"))
+            )
+            for ((gname, ids) in groups) {
+                addText(gname, 18f, true, TEAL)
+                var row = LinearLayout(this)
+                for (i in ids.indices) {
+                    if (i % 2 == 0) {
+                        row = LinearLayout(this)
+                        row.orientation = LinearLayout.HORIZONTAL
+                        panel.addView(row)
+                    }
+                    val t = Catalog.get(ids[i]) ?: continue
+                    val bt = Button(this)
+                    bt.text = emoji(ids[i]) + "\n" + t.nombre
+                    bt.isAllCaps = false
+                    val id = ids[i]
+                    bt.setOnClickListener {
+                        pickType = id
+                        refresh()
+                    }
+                    row.addView(bt, LinearLayout.LayoutParams(0, dp(100), 1f))
+                }
+            }
+            addButton("📷 Ya tengo el molde: importar desde foto") { importPhoto() }
+            return
+        }
+        val tipo = Catalog.get(pickType)
+        if (tipo == null) {
+            pickType = ""
+            return
+        }
+        val shown = medidasPara(pickType)
         val def = Drafting.defaults(Sizes.get(if (Sizes.custom != null) Sizes.CUSTOM else project.baseSize))
-        val sp = spinner(gt.map { it.nombre }, max(0, gt.indexOfFirst { it.id == project.garment }))
         val tsp = spinner(Telas.all.map { it.nombre }, max(0, Telas.all.indexOfFirst { it.id == project.tela }))
         val fields = LinkedHashMap<String, EditText>()
         val create: () -> Unit = {
             val v = HashMap<String, Float>()
             for ((k, e) in fields) v[k] = num(e, def[k] ?: 0f)
             val alto = v["alto"] ?: 128f
+            var nb = Sizes.kids[3]
+            for (bd in Sizes.all) if (Math.abs(bd.alto - alto) < Math.abs(nb.alto - alto)) nb = bd
+            val dd = Drafting.defaults(nb)
             val ex = HashMap<String, Float>()
-            for (k in listOf("hombro", "largo", "mangaC", "mangaL", "tiro", "pantalon")) ex[k] = v[k] ?: 0f
-            Sizes.custom = Body(Sizes.CUSTOM, alto, v["pecho"] ?: 66f, v["cintura"] ?: 58f, v["cadera"] ?: 70f, alto >= 150f, ex)
+            for (k in listOf("hombro", "largo", "mangaC", "mangaL", "tiro", "pantalon")) {
+                val given = v[k]
+                if (given != null) ex[k] = given
+            }
+            Sizes.custom = Body(Sizes.CUSTOM, alto, v["pecho"] ?: (dd["pecho"] ?: 66f),
+                v["cintura"] ?: (dd["cintura"] ?: 58f), v["cadera"] ?: (dd["cadera"] ?: 70f), alto >= 150f, ex)
             if (!project.sizeSet.contains(Sizes.CUSTOM)) project.sizeSet.add(0, Sizes.CUSTOM)
-            val t = gt[sp.selectedItemPosition]
             project.baseSize = Sizes.CUSTOM
-            project.garment = t.id
+            project.garment = tipo.id
             project.tela = Telas.all[tsp.selectedItemPosition].id
             project.margen = Telas.get(project.tela).margen
             project.pieces.clear()
-            project.pieces.addAll(Drafting.build(t.id, project.sizeSet, Sizes.CUSTOM, Telas.get(project.tela)))
+            project.pieces.addAll(Drafting.build(tipo.id, project.sizeSet, Sizes.CUSTOM, Telas.get(project.tela)))
             curSize = Sizes.CUSTOM
             scaleSel.add(Sizes.CUSTOM)
             selPiece = 0
             detail = true
+            step = 0
+            pickType = ""
             marker = null
             tab = 0
             needFit = true
@@ -651,12 +907,16 @@ class MainActivity : AppCompatActivity() {
         go.setOnClickListener { create() }
         head.addView(go)
         panel.addView(head)
-        addText("Ingresa las medidas en cm. Si tienes dudas, deja las que vienen.", 14f)
-        panel.addView(label("Prenda")); panel.addView(sp)
+        addText(emoji(tipo.id) + " " + tipo.nombre, 16f, true, TEAL)
+        addButton("← Cambiar de prenda") {
+            pickType = ""
+            refresh()
+        }
+        addText("Ingresa las medidas en cm.", 14f)
         panel.addView(label("Tela")); panel.addView(tsp)
         var n = 1
-        for ((k, nombre) in Drafting.medidaNombres) {
-            panel.addView(label(n.toString() + ". " + nombre))
+        for (k in shown) {
+            panel.addView(label(n.toString() + ". " + (Drafting.medidaNombres[k] ?: k)))
             val e = field(f1(def[k] ?: 0f), true)
             fields[k] = e
             panel.addView(e)
@@ -666,7 +926,7 @@ class MainActivity : AppCompatActivity() {
         go2.text = "CREAR PATRÓN"
         go2.setOnClickListener { create() }
         panel.addView(go2, LinearLayout.LayoutParams(-1, -2))
-        addText("¿Ya tienes un molde? Usa 📷 Foto para importarlo y escalar las demás tallas.", 13f)
+        addText("Después verás el patrón con todas las medidas y el paso a paso del trazo.", 13f)
     }
 
     private fun sceneMoldes() {
@@ -759,14 +1019,12 @@ class MainActivity : AppCompatActivity() {
             for (pl in m.placed) {
                 items.add(Item(pl.poly, colorOfSize(pl.size), label = pl.label, fill = true))
             }
-            var lx = 0f
+            val lg = ArrayList<Pair<String, Int>>()
             for (sz in project.sizeSet) {
                 val q = mkQty[sz] ?: 0
-                if (q > 0) {
-                    texts.add(Txt(lx, -2f, "Talla " + sz + " ×" + q, colorOfSize(sz)))
-                    lx += 26f
-                }
+                if (q > 0) lg.add(Pair("T" + sz + " ×" + q, colorOfSize(sz)))
             }
+            cad.legend = lg
             val total = totalGarments()
             info.text = "Ancho " + f1(m.width) + " cm · Largo " + f1(m.length / 100f) + " m · Rendimiento " +
                 (m.efficiency * 100f).toInt() + "% · Área " + f1(m.width * m.length / 10000f) + " m² · " +
@@ -1290,6 +1548,28 @@ class MainActivity : AppCompatActivity() {
             }.setNegativeButton("Cancelar", null).show()
     }
 
+    /** Una tira más ancha que la tela se corta en partes iguales (con margen en el corte) en vez de girarla contra el hilo. */
+    private fun splitIfWide(p: Piece, pts: List<Pt>, maxW: Float): List<List<Pt>> {
+        val b = Geo.bounds(pts)
+        val w = b[2] - b[0]
+        val usable = maxW - 2f * project.margen - 0.6f
+        val role = p.role
+        val strip = role == "pretina" || role == "faja" || role == "puno" || role == "puno_pierna" ||
+            role == "cuello" || role == "pie_cuello"
+        if (!strip || p.fold || w <= usable || usable < 5f) return listOf(pts)
+        val k = Math.ceil((w / usable).toDouble()).toInt()
+        val res = ArrayList<List<Pt>>()
+        for (i in 0 until k) {
+            val xa = b[0] + w * i / k
+            val xb = b[0] + w * (i + 1) / k
+            var q = pts
+            if (i > 0) q = Geo.clipHalf(q, Pt(xa, 0f), Pt(xa, 1f), false)
+            if (i < k - 1) q = Geo.clipHalf(q, Pt(xb, 0f), Pt(xb, 1f), true)
+            if (q.size >= 3) res.add(q)
+        }
+        return if (res.isEmpty()) listOf(pts) else res
+    }
+
     private fun computeMarker() {
         val chosen = project.pieces.filter { !mkOff.contains(it) }
         if (chosen.isEmpty()) {
@@ -1298,22 +1578,29 @@ class MainActivity : AppCompatActivity() {
         }
         if (totalGarments() == 0) mkQty[project.baseSize] = 1
         val list = ArrayList<NPiece>()
+        val effW = if (mkFolded) mkWidth / 2f else mkWidth
+        var splits = 0
         for (s in project.sizeSet) {
             val q = mkQty[s] ?: 0
             for (gi in 0 until q) {
                 for (p in chosen) {
-                    val pts = project.pts(p, s)
-                    val poly = cutPoly(p, pts, !mkFolded)
+                    val parts = splitIfWide(p, project.pts(p, s), effW)
+                    if (parts.size > 1) splits++
                     val copies = if (!mkFolded) p.qty else if (p.fold) p.qty else (p.qty + 1) / 2
-                    for (c in 0 until copies) {
-                        val pp = if (!mkFolded && !p.fold && c % 2 == 1) Geo.flipH(poly) else poly
-                        list.add(NPiece(p.name + " T" + s, s, pp, p.fold && mkFolded))
+                    for (pi in parts.indices) {
+                        val poly = cutPoly(p, parts[pi], !mkFolded)
+                        val suffix = if (parts.size > 1) " (" + (pi + 1) + "/" + parts.size + ")" else ""
+                        for (c in 0 until copies) {
+                            val pp = if (!mkFolded && !p.fold && c % 2 == 1) Geo.flipH(poly) else poly
+                            list.add(NPiece(p.name + suffix + " T" + s, s, pp, p.fold && mkFolded))
+                        }
                     }
                 }
             }
         }
+        if (splits > 0) toast("Pretinas, fajas y puños más largos que la tela se cortan en partes (llevan costura) para no ir contra el hilo")
         toast("Calculando el trazo…")
-        val width = if (mkFolded) mkWidth / 2f else mkWidth
+        val width = effW
         val order: List<String>? = if (mkBands) project.sizeSet.toList() else null
         Thread {
             val r = Nesting.run(list, width, mkGap, mkRot180, mkRot90, mkFolded, order)
@@ -1321,8 +1608,7 @@ class MainActivity : AppCompatActivity() {
                 marker = r
                 tab = 2
                 needFit = true
-                if (r.failed.isNotEmpty()) toast("No caben en el ancho de tela: " + r.failed.take(3).joinToString(", "))
-                if (r.rotated.isNotEmpty()) toast("Giradas 90° porque no cabían a lo ancho (revisa el hilo): " + r.rotated.take(3).joinToString(", "))
+                if (r.failed.isNotEmpty()) toast("No caben en ese ancho (usa una tela más ancha): " + r.failed.take(3).joinToString(", "))
                 refresh()
             }
         }.start()
@@ -1387,7 +1673,7 @@ class MainActivity : AppCompatActivity() {
                     saveJson.launch(Store.safe(project.name) + ".json")
                 }
                 6 -> openJson.launch(arrayOf("application/json", "*/*"))
-                7 -> toast("Moldes CAD v4 · patrón, escalado, trazo y maniquí 3D")
+                7 -> toast("Moldes CAD v5 · patrón paso a paso, escalado, trazo y maniquí 3D")
             }
             true
         }
