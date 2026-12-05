@@ -54,6 +54,9 @@ class MainActivity : AppCompatActivity() {
     private var selPiece = -1
     private var showAll = true
     private var detail = true
+    private var view3d = false
+    private var manGarment = true
+    private var manWire = false
     private var needFit = true
     private val scaleSel = LinkedHashSet<String>()
     private var marker: NResult? = null
@@ -70,6 +73,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingWrite: ((OutputStream) -> Unit)? = null
 
     private lateinit var cad: CadView
+    private lateinit var man: ManView
     private lateinit var titleView: TextView
     private lateinit var tabViews: List<TextView>
     private lateinit var sizeRow: LinearLayout
@@ -247,6 +251,9 @@ class MainActivity : AppCompatActivity() {
         val content = FrameLayout(this)
         cad = CadView(this)
         content.addView(cad, FrameLayout.LayoutParams(-1, -1))
+        man = ManView(this)
+        man.visibility = View.GONE
+        content.addView(man, FrameLayout.LayoutParams(-1, -1))
         panel = column()
         panelScroll = scrolled(panel)
         panelScroll.setBackgroundColor(Color.WHITE)
@@ -293,7 +300,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------------------------------------------------------------- refresco de pantalla
     private fun refresh() {
-        titleView.text = "📐 " + project.name + " ▾  · v3"
+        titleView.text = "📐 " + project.name + " ▾  · v4"
         for (i in tabViews.indices) {
             val t = tabViews[i]
             t.setTextColor(if (i == tab) Color.WHITE else Color.parseColor("#9FD3CD"))
@@ -302,8 +309,10 @@ class MainActivity : AppCompatActivity() {
         }
         val showPanel = tab == 3 || (tab == 0 && project.pieces.isEmpty())
         val canvasTab = !showPanel
-        cotaScroll.visibility = if (tab == 0 && detail && project.pieces.isNotEmpty()) View.VISIBLE else View.GONE
-        cad.visibility = if (canvasTab) View.VISIBLE else View.GONE
+        val show3d = tab == 0 && view3d && project.pieces.isNotEmpty()
+        cotaScroll.visibility = if (tab == 0 && detail && !view3d && project.pieces.isNotEmpty()) View.VISIBLE else View.GONE
+        cad.visibility = if (canvasTab && !show3d) View.VISIBLE else View.GONE
+        man.visibility = if (show3d) View.VISIBLE else View.GONE
         panelScroll.visibility = if (canvasTab) View.GONE else View.VISIBLE
         info.visibility = if (canvasTab) View.VISIBLE else View.GONE
         sizeScroll.visibility = if (tab == 0 || tab == 1) View.VISIBLE else View.GONE
@@ -314,6 +323,8 @@ class MainActivity : AppCompatActivity() {
             0 -> {
                 if (project.pieces.isEmpty()) {
                     buildMeasuresPanel()
+                } else if (view3d) {
+                    scene3d()
                 } else if (detail) {
                     sceneFicha()
                 } else {
@@ -386,8 +397,28 @@ class MainActivity : AppCompatActivity() {
         toolRow.removeAllViews()
         when (tab) {
             0 -> {
-                if (detail && project.pieces.isNotEmpty()) {
+                if (view3d && project.pieces.isNotEmpty()) {
+                    tb("← Patrón") {
+                        view3d = false
+                        needFit = true
+                        refresh()
+                    }
+                    tb(if (manGarment) "👕 Prenda: sí" else "👕 Prenda: no") {
+                        manGarment = !manGarment
+                        refresh()
+                    }
+                    tb(if (manWire) "🕸 Alambre" else "🕸 Sólido") {
+                        manWire = !manWire
+                        refresh()
+                    }
+                    tb("📏 Cuerpo (estatura)") { bodyDialog() }
+                    tb("↺ Vista") { man.resetView() }
+                } else if (detail && project.pieces.isNotEmpty()) {
                     tb("📏 Medidas") { measuresDialog(project.garment) }
+                    tb("🧍 Maniquí 3D") {
+                        view3d = true
+                        refresh()
+                    }
                     for (i in project.pieces.indices) {
                         tb(project.pieces[i].name, i == selPiece) {
                             selPiece = i
@@ -408,6 +439,10 @@ class MainActivity : AppCompatActivity() {
                     refresh()
                 }
                 tb("📏 Medidas") { measuresDialog(project.garment) }
+                tb("🧍 Maniquí 3D") {
+                    view3d = true
+                    refresh()
+                }
                 tb("➕ Prenda") { newGarmentDialog() }
                 tb("📷 Foto") { importPhoto() }
                 tb("✏️ Editar", cad.tool == Tool.EDIT) { setTool(Tool.EDIT) }
@@ -464,6 +499,56 @@ class MainActivity : AppCompatActivity() {
         if (!p.incluyeMargen && project.margen > 0f) poly = Geo.offset(poly, project.margen)
         if (p.fold && !unfoldIt) poly = Geo.clipHalf(poly, Pt(xf, 0f), Pt(xf, 1f), false)
         return poly
+    }
+
+    private fun scene3d() {
+        val b = Sizes.get(curSize)
+        val bm = Man.body(b)
+        val gm = Man.garment(project, curSize, b)
+        man.showGarment = manGarment
+        man.wire = manWire
+        man.setScene(bm, gm, b.alto)
+        info.text = "Maniquí talla " + curSize + " · estatura " + f1(b.alto) + " · pecho " + f1(b.pecho) +
+            " · cintura " + f1(b.cintura) + " · cadera " + f1(b.cadera) + " cm" +
+            (if (Man.note.isNotEmpty()) "\nPrenda: " + Man.note else "")
+    }
+
+    /** Cambia estatura y contornos del cuerpo; si la prenda es generable, rehace el patrón con esas medidas. */
+    private fun bodyDialog() {
+        val b = Sizes.get(curSize)
+        val col = column()
+        val keys = listOf("alto", "pecho", "cintura", "cadera")
+        val names = listOf("Estatura (cm)", "Contorno de pecho (cm)", "Contorno de cintura (cm)", "Contorno de cadera (cm)")
+        val vals = listOf(b.alto, b.pecho, b.cintura, b.cadera)
+        val fs = ArrayList<EditText>()
+        for (i in keys.indices) {
+            col.addView(label(names[i]))
+            val e = field(f1(vals[i]), true)
+            fs.add(e)
+            col.addView(e)
+        }
+        val tip = TextView(this)
+        tip.text = "Se crea la talla “Medida” con estos números. Si la prenda fue creada por medidas, el patrón se rehace y el maniquí cambia."
+        tip.setPadding(0, dp(10), 0, 0)
+        col.addView(tip)
+        AlertDialog.Builder(this).setTitle("Cuerpo del maniquí").setView(scrolled(col))
+            .setPositiveButton("Aplicar") { _, _ ->
+                val alto = max(40f, num(fs[0], b.alto))
+                Sizes.custom = Body(Sizes.CUSTOM, alto, num(fs[1], b.pecho), num(fs[2], b.cintura), num(fs[3], b.cadera), alto >= 150f)
+                if (!project.sizeSet.contains(Sizes.CUSTOM)) project.sizeSet.add(0, Sizes.CUSTOM)
+                val gt = Catalog.get(project.garment)
+                if (gt != null && gt.generable) {
+                    project.baseSize = Sizes.CUSTOM
+                    project.pieces.clear()
+                    project.pieces.addAll(Drafting.build(gt.id, project.sizeSet, Sizes.CUSTOM, Telas.get(project.tela)))
+                    selPiece = 0
+                }
+                curSize = Sizes.CUSTOM
+                scaleSel.add(Sizes.CUSTOM)
+                marker = null
+                save()
+                refresh()
+            }.setNegativeButton("Cancelar", null).show()
     }
 
     private fun sceneFicha() {
@@ -1184,8 +1269,9 @@ class MainActivity : AppCompatActivity() {
         r180.text = "Permitir giro 180° (tela sin dirección/pelo)"
         r180.isChecked = mkRot180
         val r90 = CheckBox(this)
-        r90.text = "Permitir giros de 90° (solo si la tela lo permite)"
+        r90.text = "Permitir giros de 90° (rompe el hilo; solo tiras y tela lisa)"
         r90.isChecked = mkRot90
+        col.addView(label("Hilo: las piezas siempre van con el hilo en el largo de la tela. El giro de 180° solo si la tela no tiene dirección ni pelo."))
         col.addView(bands)
         col.addView(r180)
         col.addView(r90)
@@ -1236,6 +1322,7 @@ class MainActivity : AppCompatActivity() {
                 tab = 2
                 needFit = true
                 if (r.failed.isNotEmpty()) toast("No caben en el ancho de tela: " + r.failed.take(3).joinToString(", "))
+                if (r.rotated.isNotEmpty()) toast("Giradas 90° porque no cabían a lo ancho (revisa el hilo): " + r.rotated.take(3).joinToString(", "))
                 refresh()
             }
         }.start()
@@ -1300,7 +1387,7 @@ class MainActivity : AppCompatActivity() {
                     saveJson.launch(Store.safe(project.name) + ".json")
                 }
                 6 -> openJson.launch(arrayOf("application/json", "*/*"))
-                7 -> toast("Moldes CAD v3 · patrón por medidas, escalado y trazo")
+                7 -> toast("Moldes CAD v4 · patrón, escalado, trazo y maniquí 3D")
             }
             true
         }

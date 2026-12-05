@@ -20,7 +20,8 @@ android {
         applicationId "com.ejemplo.moldes"
         minSdk 24
         targetSdk 34
-
+        
+        // ESTO HACE QUE LA VERSIÓN SUBA AUTOMÁTICAMENTE CON CADA COMPILACIÓN
         def runNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
         versionCode runNumber.toInteger()
         versionName "1.0." + runNumber
@@ -46,5 +47,6 @@ dependencies {
     implementation 'com.google.android.material:material:1.11.0'
     implementation 'androidx.print:print:1.0.0'
     implementation 'androidx.activity:activity-ktx:1.8.2'
+    // IA del teléfono: lee los textos del molde (Delantero, Manga, Talla...) sin internet
     implementation 'com.google.mlkit:text-recognition:16.0.0'
 }

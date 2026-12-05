@@ -224,8 +224,9 @@ object Drafting {
             hemW = hem
             val pts = ArrayList<Pt>()
             if (back) {
+                val rise = (if (b.adulto) 2.5f else 1.5f) * (if (elastic) 0.6f else 1f)
                 pts.add(Pt(ow, 0f))
-                pts.add(Pt(hipw + 2.5f, -2.5f))
+                pts.add(Pt(hipw + rise, -rise))
                 val yc = tiro * 0.55f
                 pts.add(Pt(hipw, yc))
                 val cr = Geo.quad(Pt(hipw, yc), Pt(hipw, tiro + 1f), Pt(hipw + ext, tiro + 1f), 10)
